@@ -37,13 +37,14 @@ class ScheduleCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xxs,
                       children: [
                         InfoBadge(
                           label: item.courseCode,
                           tone: BadgeTone.primary,
                         ),
-                        const SizedBox(width: AppSpacing.xs),
                         InfoBadge(
                           label: '${item.sks} SKS',
                           tone: BadgeTone.secondary,
