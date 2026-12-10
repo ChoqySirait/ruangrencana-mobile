@@ -18,12 +18,14 @@ class SqliteProfileRepository implements ProfileRepository {
   final AppDatabase appDatabase;
   StudentProfile? _cachedProfile;
 
+  static const String defaultDemoEmail = 'mahasiswa.demo@contoh-kampus.ac.id';
+
   static const StudentProfile defaultFallbackProfile = StudentProfile(
-    fullName: 'Choqy Pananda',
-    studentId: '2024010099',
-    email: 'choqy@contoh-kampus.ac.id',
-    university: 'Universitas Nusantara Merdeka',
-    studyProgram: 'S1 Teknik Informatika',
+    fullName: 'Mahasiswa Demo',
+    studentId: 'DEMO-001',
+    email: defaultDemoEmail,
+    university: 'Universitas Contoh',
+    studyProgram: 'S1 Sistem Informasi',
     academicYear: '2025/2026',
     activeSemesterLabel: 'Semester 4 (Genap)',
     notifyClassReminder: true,
@@ -77,7 +79,7 @@ class SqliteProfileRepository implements ProfileRepository {
       id: pRow['id'] as int?,
       fullName: pRow['full_name'] as String,
       studentId: (pRow['student_number'] as String?) ?? '',
-      email: prefMap['email'] ?? 'choqy@contoh-kampus.ac.id',
+      email: prefMap['email'] ?? defaultDemoEmail,
       university: pRow['institution_name'] as String,
       studyProgram: pRow['study_program'] as String,
       academicYear: termYear,
