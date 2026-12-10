@@ -113,7 +113,7 @@ class DashboardView extends StatelessWidget {
                   child: MetricSummaryCard(
                     label: 'SKS Aktif',
                     value: '${summary.activeSks}',
-                    subtitle: '7 mata kuliah',
+                    subtitle: '${summary.activeCourseCount} mata kuliah',
                     accentColor: AppColors.textPrimary,
                   ),
                 ),
