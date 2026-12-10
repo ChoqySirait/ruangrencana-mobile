@@ -118,6 +118,175 @@ void main() {
       expect(freshTaskRepo.getAssignmentById(added.id), isNull);
     });
 
+    test('Perubahan mata kuliah pada tugas tersimpan permanen setelah database dibuka ulang', () async {
+      final db = await appDb.open(customPath: dbFilePath);
+      await DatabaseSeeder.seedIfNeeded(db);
+
+      final courseRepo = SqliteCourseRepository(appDatabase: appDb);
+      final taskRepo = SqliteTaskRepository(appDatabase: appDb);
+      await courseRepo.load();
+      await taskRepo.load();
+
+      final activeCourses = courseRepo.getActiveCourses();
+      expect(activeCourses.length >= 2, isTrue);
+      final originalCourse = activeCourses[0];
+      final targetCourse = activeCourses[1];
+
+      // 1. Tambah tugas baru pada mata kuliah awal
+      final dueDate = DateTime.now().add(const Duration(days: 4));
+      await taskRepo.addAssignment(
+        AssignmentItem(
+          id: 'tmp-1',
+          title: 'Tugas Pindah Mata Kuliah',
+          courseId: originalCourse.id,
+          courseName: originalCourse.name,
+          courseCode: originalCourse.code,
+          dueDate: dueDate,
+          priority: AssignmentPriority.medium,
+        ),
+      );
+
+      final created = taskRepo.getAllAssignments().firstWhere(
+        (t) => t.title == 'Tugas Pindah Mata Kuliah',
+      );
+      expect(created.courseId, originalCourse.id);
+      expect(
+        taskRepo
+            .getAssignmentsByCourse(originalCourse.id)
+            .any((t) => t.id == created.id),
+        isTrue,
+      );
+
+      // 2. Ubah mata kuliah tugas ke targetCourse
+      await taskRepo.updateAssignment(
+        created.copyWith(
+          courseId: targetCourse.id,
+          courseName: targetCourse.name,
+          courseCode: targetCourse.code,
+        ),
+      );
+
+      // Pastikan cache terbaru langsung mencerminkan perubahan
+      final updatedInMemory = taskRepo.getAssignmentById(created.id);
+      expect(updatedInMemory, isNotNull);
+      expect(updatedInMemory!.courseId, targetCourse.id);
+      expect(updatedInMemory.courseName, targetCourse.name);
+
+      // 3. Tutup dan buka kembali database untuk memastikan persistensi
+      await appDb.close();
+      final reopenedDb = await appDb.open(customPath: dbFilePath);
+      expect(reopenedDb.isOpen, isTrue);
+
+      final freshTaskRepo = SqliteTaskRepository(appDatabase: appDb);
+      await freshTaskRepo.load();
+
+      final persisted = freshTaskRepo.getAssignmentById(created.id);
+      expect(persisted, isNotNull);
+      expect(persisted!.courseId, targetCourse.id);
+      expect(persisted.courseName, targetCourse.name);
+      expect(persisted.courseCode, targetCourse.code);
+
+      // 4. Pastikan daftar tugas per mata kuliah menampilkan data terbaru
+      expect(
+        freshTaskRepo
+            .getAssignmentsByCourse(originalCourse.id)
+            .any((t) => t.id == created.id),
+        isFalse,
+      );
+      expect(
+        freshTaskRepo
+            .getAssignmentsByCourse(targetCourse.id)
+            .any((t) => t.id == created.id),
+        isTrue,
+      );
+    });
+
+    test(
+      'Perubahan mata kuliah pada tugas tersimpan permanen setelah database dibuka ulang',
+      () async {
+        final db = await appDb.open(customPath: dbFilePath);
+        await DatabaseSeeder.seedIfNeeded(db);
+
+        final courseRepo = SqliteCourseRepository(appDatabase: appDb);
+        final taskRepo = SqliteTaskRepository(appDatabase: appDb);
+        await courseRepo.load();
+        await taskRepo.load();
+
+        final activeCourses = courseRepo.getActiveCourses();
+        expect(activeCourses.length >= 2, isTrue);
+        final originalCourse = activeCourses[0];
+        final targetCourse = activeCourses[1];
+
+        // 1. Tambah tugas baru pada mata kuliah awal
+        final dueDate = DateTime.now().add(const Duration(days: 4));
+        await taskRepo.addAssignment(
+          AssignmentItem(
+            id: 'tmp-1',
+            title: 'Tugas Pindah Mata Kuliah',
+            courseId: originalCourse.id,
+            courseName: originalCourse.name,
+            courseCode: originalCourse.code,
+            dueDate: dueDate,
+            priority: AssignmentPriority.medium,
+          ),
+        );
+
+        final created = taskRepo.getAllAssignments().firstWhere(
+          (t) => t.title == 'Tugas Pindah Mata Kuliah',
+        );
+        expect(created.courseId, originalCourse.id);
+        expect(
+          taskRepo
+              .getAssignmentsByCourse(originalCourse.id)
+              .any((t) => t.id == created.id),
+          isTrue,
+        );
+
+        // 2. Ubah mata kuliah tugas ke targetCourse
+        await taskRepo.updateAssignment(
+          created.copyWith(
+            courseId: targetCourse.id,
+            courseName: targetCourse.name,
+            courseCode: targetCourse.code,
+          ),
+        );
+
+        // Pastikan cache terbaru langsung mencerminkan perubahan
+        final updatedInMemory = taskRepo.getAssignmentById(created.id);
+        expect(updatedInMemory, isNotNull);
+        expect(updatedInMemory!.courseId, targetCourse.id);
+        expect(updatedInMemory.courseName, targetCourse.name);
+
+        // 3. Tutup dan buka kembali database untuk memastikan persistensi
+        await appDb.close();
+        final reopenedDb = await appDb.open(customPath: dbFilePath);
+        expect(reopenedDb.isOpen, isTrue);
+
+        final freshTaskRepo = SqliteTaskRepository(appDatabase: appDb);
+        await freshTaskRepo.load();
+
+        final persisted = freshTaskRepo.getAssignmentById(created.id);
+        expect(persisted, isNotNull);
+        expect(persisted!.courseId, targetCourse.id);
+        expect(persisted.courseName, targetCourse.name);
+        expect(persisted.courseCode, targetCourse.code);
+
+        // 4. Pastikan daftar tugas per mata kuliah menampilkan data terbaru
+        expect(
+          freshTaskRepo
+              .getAssignmentsByCourse(originalCourse.id)
+              .any((t) => t.id == created.id),
+          isFalse,
+        );
+        expect(
+          freshTaskRepo
+              .getAssignmentsByCourse(targetCourse.id)
+              .any((t) => t.id == created.id),
+          isTrue,
+        );
+      },
+    );
+
     test('Pencarian, Filter Status Dinamis, dan Pengurutan Tugas', () async {
       final db = await appDb.open(customPath: dbFilePath);
       await DatabaseSeeder.seedIfNeeded(db);
