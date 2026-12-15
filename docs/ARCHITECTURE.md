@@ -5,10 +5,10 @@
 RuangRencana dirancang dengan lima prinsip utama:
 
 1. **Pemisahan Tanggung Jawab (*Separation of Concerns*)**: Widget Flutter hanya merender tampilan dan meneruskan interaksi pengguna. State tampilan dan alur aplikasi berada di **ViewModel** (`ChangeNotifier`), akses dan mutasi data di **Repository**, dan perhitungan akademik murni di domain calculator (`AcademicCalculator`).
-2. **Organisasi *Feature-First***: Setiap fitur bisnis dikelompokkan dalam foldernya sendiri (`courses`, `schedule`, `tasks`, `academic/{terms,scales,grades}`, `calendar`, `profile`, `dashboard`) agar mudah diuji, dikembangkan, atau direfaktor secara terisolasi.
+2. **Organisasi *Feature-First***: Setiap fitur bisnis dikelompokkan dalam foldernya sendiri (`onboarding`, `courses`, `schedule`, `tasks`, `academic/{terms,scales,grades}`, `calendar`, `profile`, `dashboard`, `settings`) agar mudah diuji, dikembangkan, atau direfaktor secara terisolasi.
 3. **Pola Repositori Terabstraksi (*Abstract Repository Pattern*)**: ViewModel hanya bergantung pada kontrak antarmuka abstrak (`CourseRepository`, `TaskRepository`, `TermRepository`, `GradingScaleRepository`, `SettingsRepository`, dsb.), bukan langsung pada driver SQLite. Setiap repositori memiliki implementasi SQLite (`Sqlite*Repository`) dan implementasi *in-memory* untuk pengujian.
 4. **Strategi *Cache-Backed / Offline-First***: Repositori membaca dari SQLite saat bootstrap dan memelihara cache lokal dalam memori untuk pembacaan UI sinkron yang cepat. Setiap mutasi data langsung dieksekusi ke SQLite melalui kueri terparameterisasi dan transaksi atomik.
-5. **Sinkronisasi Berbasis Event (*Event-Driven*) & Waktu Terinjeksi**: Mutasi repositori memancarkan event bertipe melalui `AppEventBus` (`TasksChanged`, `CoursesChanged`, `SchedulesChanged`, `TermChanged`, `GradingScaleChanged`, `SettingsChanged`, `ProfileChanged`). Perubahan hari dan kembalinya aplikasi ke layar depan dipancarkan oleh `DayTicker` dan `AppLifecycleListener` (`DayChanged`, `AppResumed`). Seluruh logika waktu menginjeksi abstraksi `Clock` agar deterministik dan mudah diuji.
+5. **Sinkronisasi Berbasis Event (*Event-Driven*) & Waktu Terinjeksi**: Mutasi repositori memancarkan event bertipe melalui `AppEventBus` (`TasksChanged`, `CoursesChanged`, `SchedulesChanged`, `TermChanged`, `GradingScaleChanged`, `SettingsChanged`, `ProfileChanged`, serta `DataReloaded` pasca-onboarding/demo/reset massal). Perubahan hari dan kembalinya aplikasi ke layar depan dipancarkan oleh `DayTicker` dan `AppLifecycleListener` (`DayChanged`, `AppResumed`). Seluruh logika waktu menginjeksi abstraksi `Clock` agar deterministik dan mudah diuji.
 
 ---
 
@@ -45,6 +45,10 @@ lib/app/app.dart (RuangRencanaApp)
          │
          ▼
 lib/app/router/app_router.dart
+   ├─ Guard redirect (refreshListenable: SettingsViewModel):
+   │    • onboardingCompleted == false → /onboarding
+   │    • onboardingCompleted == true  → larang kembali ke /onboarding (arahkan ke startTab)
+   ├─ /onboarding (di luar shell) -> OnboardingView (7 langkah, commit atomik 1 transaksi)
    ├─ StatefulShellRoute (FadeThroughBranchContainer) -> AppShellScaffold (Bottom Navigation Bar)
    │    ├─ /beranda   -> DashboardView
    │    ├─ /jadwal    -> ScheduleView
@@ -114,7 +118,7 @@ Setiap ViewModel berlangganan hanya pada tipe event yang relevan dan membatalkan
 | **Error & Logging** | `lib/core/errors/` | `AppFailure` (error domain berkode), `ErrorMapper` (pemetaan error ke pesan Bahasa Indonesia ramah), `AppLogger` (`debugPrint` terstruktur). |
 | **Database Layer** | `lib/core/database/` | `AppDatabase` (koneksi & transaksi), `DatabaseSchema` (Skema V2), `DatabaseSchemaV1` (DDL V1 beku), `DatabaseMigrations` & `MigrationV1ToV2`, `BaseDataSeeder` (data wajib non-pribadi), `DemoDataSeeder` (data contoh fiktif, hanya dipanggil eksplisit). |
 | **Core & Domain Utils** | `lib/core/utils/` | `AcademicCalculator` (fungsi murni IPS/IPK), `Clock` (injeksi waktu), `EntityId` (konversi ID tunggal), `DateFormatter` (`intl` `id_ID` + dukungan 12/24 jam), `buildSafeDatePickerRange`. |
-| **Repository** | `features/<fitur>/data/repositories/` | Kontrak abstrak + implementasi SQLite & in-memory. Pada domain akademik dan mata kuliah, repositori telah dipecah per tanggung jawab: `TermRepository`, `GradingScaleRepository`, `AcademicOverviewService`, `AssessmentComponentRepository`, `TaskCategoryRepository`, dan `AcademicEventRepository`. `AcademicRepository` dipertahankan sementara sebagai *facade* tipis untuk kompatibilitas selama masa transisi fase. |
+| **Repository** | `features/<fitur>/data/repositories/` | Kontrak abstrak + implementasi SQLite & in-memory. Pada domain akademik dan mata kuliah, repositori telah dipecah per tanggung jawab: `TermRepository`, `GradingScaleRepository`, `AcademicOverviewService`, `AssessmentComponentRepository`, `TaskCategoryRepository`, `AcademicEventRepository`, dan `OnboardingRepository` (commit atomik onboarding, pemuatan data contoh v2, serta reset bersih kembali ke onboarding). `AcademicRepository` dipertahankan sementara sebagai *facade* tipis untuk kompatibilitas selama masa transisi fase. |
 | **Model** | `features/<fitur>/data/models/` | Entitas domain immutable dengan `copyWith` berbasis sentinel agar field nullable dapat disetel ke `null` secara eksplisit. |
 | **ViewModel** | `features/<fitur>/presentation/view_models/` | State UI berbasis `ChangeNotifier`, berlangganan `AppEventBus`, memakai `Clock` dan `ErrorMapper`. |
 | **View & Widgets** | `features/<fitur>/presentation/views/` & `widgets/` | Merender state dan meneruskan aksi pengguna; tidak memuat SQL, rumus akademik, atau pesan exception mentah. |

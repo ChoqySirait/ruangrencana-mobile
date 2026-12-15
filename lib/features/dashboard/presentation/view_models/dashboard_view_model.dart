@@ -73,6 +73,7 @@ class DashboardViewModel extends ChangeNotifier {
         case SettingsChanged():
         case DayChanged():
         case AppResumed():
+        case DataReloaded():
           refresh();
       }
     } catch (e, st) {

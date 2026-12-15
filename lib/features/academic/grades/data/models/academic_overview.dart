@@ -84,6 +84,8 @@ class AcademicOverview {
     required this.gradingScaleName,
     this.officialIps = 0.0,
     this.activePassedSks = 0,
+    this.hasProvisionalIpsData = false,
+    this.hasCumulativeIpkData = false,
   });
 
   final String activeSemesterLabel;
@@ -99,6 +101,12 @@ class AcademicOverview {
 
   /// IPK kumulatif dari seluruh mata kuliah selesai lintas semester.
   final double cumulativeIpk;
+
+  /// Bernilai `true` apabila minimal satu mata kuliah semester aktif sudah memiliki nilai.
+  final bool hasProvisionalIpsData;
+
+  /// Bernilai `true` apabila minimal satu mata kuliah final atau semester selesai sudah bernilai.
+  final bool hasCumulativeIpkData;
 
   /// SKS yang telah lulus pada semester aktif (final dan grade point > 0).
   final int activePassedSks;

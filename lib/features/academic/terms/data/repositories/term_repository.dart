@@ -130,6 +130,37 @@ class SqliteTermRepository implements TermRepository {
     int? gradingScaleId,
     bool makeActive = false,
   }) async {
+    final db = await appDatabase.database;
+    final termId = await db.transaction<int>((txn) {
+      return insertTermInTransaction(
+        txn,
+        academicYear: academicYear,
+        semesterName: semesterName,
+        semesterNumber: semesterNumber,
+        startDate: startDate,
+        endDate: endDate,
+        gradingScaleId: gradingScaleId,
+        makeActive: makeActive,
+      );
+    });
+
+    await load();
+    eventBus?.emit(const TermChanged());
+    return termId;
+  }
+
+  /// Menyisipkan baris semester pada tabel `academic_terms` di dalam transaksi
+  /// yang sudah dibuka (misalnya saat commit atomik onboarding).
+  Future<int> insertTermInTransaction(
+    DatabaseExecutor txn, {
+    required String academicYear,
+    required String semesterName,
+    required int semesterNumber,
+    DateTime? startDate,
+    DateTime? endDate,
+    int? gradingScaleId,
+    bool makeActive = false,
+  }) async {
     _validateSemesterInput(
       academicYear: academicYear,
       semesterName: semesterName,
@@ -138,34 +169,27 @@ class SqliteTermRepository implements TermRepository {
       endDate: endDate,
     );
 
-    final db = await appDatabase.database;
     final now = clock.now().toUtc().toIso8601String();
-    final scaleId = gradingScaleId ?? await _resolveDefaultScaleId(db);
+    final scaleId = gradingScaleId ?? await _resolveDefaultScaleId(txn);
 
-    final termId = await db.transaction<int>((txn) async {
-      if (makeActive) {
-        await txn.update(DatabaseSchema.tableAcademicTerms, {
-          'is_active': 0,
-          'updated_at': now,
-        });
-      }
-
-      return txn.insert(DatabaseSchema.tableAcademicTerms, {
-        'academic_year': academicYear.trim(),
-        'semester_name': semesterName.trim(),
-        'semester_number': semesterNumber,
-        'start_date': startDate?.toIso8601String().substring(0, 10),
-        'end_date': endDate?.toIso8601String().substring(0, 10),
-        'grading_scale_id': scaleId,
-        'is_active': makeActive ? 1 : 0,
-        'created_at': now,
+    if (makeActive) {
+      await txn.update(DatabaseSchema.tableAcademicTerms, {
+        'is_active': 0,
         'updated_at': now,
       });
-    });
+    }
 
-    await load();
-    eventBus?.emit(const TermChanged());
-    return termId;
+    return txn.insert(DatabaseSchema.tableAcademicTerms, {
+      'academic_year': academicYear.trim(),
+      'semester_name': semesterName.trim(),
+      'semester_number': semesterNumber,
+      'start_date': startDate?.toIso8601String().substring(0, 10),
+      'end_date': endDate?.toIso8601String().substring(0, 10),
+      'grading_scale_id': scaleId,
+      'is_active': makeActive ? 1 : 0,
+      'created_at': now,
+      'updated_at': now,
+    });
   }
 
   @override
@@ -341,7 +365,7 @@ class SqliteTermRepository implements TermRepository {
     eventBus?.emit(const TermChanged());
   }
 
-  Future<int> _resolveDefaultScaleId(Database db) async {
+  Future<int> _resolveDefaultScaleId(DatabaseExecutor db) async {
     final rows = await db.query(
       DatabaseSchema.tableGradingScales,
       columns: ['id'],

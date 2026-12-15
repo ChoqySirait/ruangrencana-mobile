@@ -112,6 +112,7 @@ class ProfileViewModel extends ChangeNotifier {
           await repository.load();
           refresh();
         case ProfileChanged():
+        case DataReloaded():
           refresh();
         case TasksChanged():
         case CoursesChanged():

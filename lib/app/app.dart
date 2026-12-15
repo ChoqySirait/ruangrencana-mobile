@@ -24,6 +24,7 @@ import '../features/courses/data/repositories/course_repository.dart';
 import '../features/courses/presentation/view_models/courses_view_model.dart';
 import '../features/dashboard/data/repositories/dashboard_repository.dart';
 import '../features/dashboard/presentation/view_models/dashboard_view_model.dart';
+import '../features/onboarding/data/repositories/onboarding_repository.dart';
 import '../features/profile/data/repositories/profile_repository.dart';
 import '../features/profile/presentation/view_models/profile_view_model.dart';
 import '../features/schedule/data/repositories/schedule_repository.dart';
@@ -43,7 +44,7 @@ import 'theme/app_theme.dart';
 /// edge-to-edge system bar, skala teks, dan GoRouter.
 class RuangRencanaApp extends StatefulWidget {
   const RuangRencanaApp({
-    this.initialLocation = '/beranda',
+    this.initialLocation,
     this.bootstrap,
     this.appDatabase,
     this.clock,
@@ -61,10 +62,11 @@ class RuangRencanaApp extends StatefulWidget {
     this.gradingScaleRepository,
     this.academicRepository,
     this.dashboardRepository,
+    this.onboardingRepository,
     super.key,
   });
 
-  final String initialLocation;
+  final String? initialLocation;
   final AppBootstrapResult? bootstrap;
   final AppDatabase? appDatabase;
   final Clock? clock;
@@ -82,6 +84,7 @@ class RuangRencanaApp extends StatefulWidget {
   final GradingScaleRepository? gradingScaleRepository;
   final AcademicRepository? academicRepository;
   final DashboardRepository? dashboardRepository;
+  final OnboardingRepository? onboardingRepository;
 
   @override
   State<RuangRencanaApp> createState() => _RuangRencanaAppState();
@@ -110,6 +113,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
   late final GradingScaleRepository _gradingScaleRepository;
   late final AcademicRepository _academicRepository;
   late final DashboardRepository _dashboardRepository;
+  late final OnboardingRepository _onboardingRepository;
 
   late final SettingsViewModel _settingsViewModel;
   late final DashboardViewModel _dashboardViewModel;
@@ -125,7 +129,6 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     super.initState();
     final b = widget.bootstrap;
 
-    _router = AppRouter.createRouter(initialLocation: widget.initialLocation);
     _appDatabase = widget.appDatabase ?? b?.appDatabase ?? AppDatabase.instance;
     _clock = widget.clock ?? b?.clock ?? const SystemClock();
 
@@ -246,6 +249,24 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
           settingsRepository: _settingsRepository,
           clock: _clock,
         );
+    _onboardingRepository =
+        widget.onboardingRepository ??
+        b?.onboardingRepository ??
+        SqliteOnboardingRepository(
+          appDatabase: _appDatabase,
+          settingsRepository: _settingsRepository,
+          profileRepository: _profileRepository,
+          termRepository: _termRepository,
+          gradingScaleRepository: _gradingScaleRepository,
+          courseRepository: _courseRepository,
+          scheduleRepository: _scheduleRepository,
+          taskCategoryRepository: _taskCategoryRepository,
+          taskRepository: _taskRepository,
+          academicEventRepository: _academicEventRepository,
+          academicRepository: _academicRepository,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
 
     _settingsViewModel = SettingsViewModel(
       repository: _settingsRepository,
@@ -258,6 +279,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     );
     _scheduleViewModel = ScheduleViewModel(
       repository: _scheduleRepository,
+      settingsRepository: _settingsRepository,
       eventBus: _eventBus,
       clock: _clock,
     );
@@ -282,6 +304,20 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
       courseRepository: _courseRepository,
       academicRepository: _academicRepository,
       eventBus: _eventBus,
+    );
+
+    final initialSettings = _settingsRepository.current;
+    final resolvedInitialLocation =
+        widget.initialLocation ??
+        (initialSettings.onboardingCompleted
+            ? initialSettings.startTab.routePath
+            : '/onboarding');
+    _router = AppRouter.createRouter(
+      initialLocation: resolvedInitialLocation,
+      refreshListenable: _settingsViewModel,
+      isOnboardingCompleted: () =>
+          _settingsViewModel.settings.onboardingCompleted,
+      startTabLocation: () => _settingsViewModel.settings.startTab.routePath,
     );
 
     _dayTicker.start();
@@ -335,6 +371,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
         Provider<TermRepository>.value(value: _termRepository),
         Provider<GradingScaleRepository>.value(value: _gradingScaleRepository),
         Provider<AcademicRepository>.value(value: _academicRepository),
+        Provider<OnboardingRepository>.value(value: _onboardingRepository),
         ChangeNotifierProvider<SettingsViewModel>.value(
           value: _settingsViewModel,
         ),

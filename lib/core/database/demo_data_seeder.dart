@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../app/theme/app_course_colors.dart';
 import '../settings/settings_repository.dart';
 import '../utils/clock.dart';
 import 'base_data_seeder.dart';
@@ -46,45 +47,83 @@ abstract final class DemoDataSeeder {
       });
 
       // 2. Periode semester (3 semester selesai + 1 semester aktif)
+      // Tahun akademik dan rentang tanggal dihitung dinamis relatif terhadap hari ini.
+      final isGanjilNow = nowDate.month >= 8 || nowDate.month == 1;
+      final activeStartYear = nowDate.month >= 8
+          ? nowDate.year
+          : nowDate.year - 1;
+      final prevStartYear = activeStartYear - 1;
+
+      String formatIsoDate(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
       final term1Id = await txn.insert(DatabaseSchema.tableAcademicTerms, {
-        'academic_year': '2024/2025',
-        'semester_name': 'Semester 1 (Ganjil)',
+        'academic_year': isGanjilNow
+            ? '${prevStartYear - 1}/$prevStartYear'
+            : '$prevStartYear/$activeStartYear',
+        'semester_name': isGanjilNow
+            ? 'Semester 1 (Genap)'
+            : 'Semester 1 (Ganjil)',
         'semester_number': 1,
-        'start_date': '2024-09-01',
-        'end_date': '2025-01-31',
+        'start_date': isGanjilNow
+            ? '$prevStartYear-02-01'
+            : '$prevStartYear-09-01',
+        'end_date': isGanjilNow
+            ? '$prevStartYear-06-30'
+            : '$activeStartYear-01-31',
         'grading_scale_id': scaleId,
         'is_active': 0,
         'created_at': nowIso,
         'updated_at': nowIso,
       });
       final term2Id = await txn.insert(DatabaseSchema.tableAcademicTerms, {
-        'academic_year': '2024/2025',
-        'semester_name': 'Semester 2 (Genap)',
+        'academic_year': '$prevStartYear/$activeStartYear',
+        'semester_name': isGanjilNow
+            ? 'Semester 2 (Ganjil)'
+            : 'Semester 2 (Genap)',
         'semester_number': 2,
-        'start_date': '2025-02-01',
-        'end_date': '2025-06-30',
+        'start_date': isGanjilNow
+            ? '$prevStartYear-09-01'
+            : '$activeStartYear-02-01',
+        'end_date': isGanjilNow
+            ? '$activeStartYear-01-31'
+            : '$activeStartYear-06-30',
         'grading_scale_id': scaleId,
         'is_active': 0,
         'created_at': nowIso,
         'updated_at': nowIso,
       });
       final term3Id = await txn.insert(DatabaseSchema.tableAcademicTerms, {
-        'academic_year': '2025/2026',
-        'semester_name': 'Semester 3 (Ganjil)',
+        'academic_year': isGanjilNow
+            ? '$prevStartYear/$activeStartYear'
+            : '$activeStartYear/${activeStartYear + 1}',
+        'semester_name': isGanjilNow
+            ? 'Semester 3 (Genap)'
+            : 'Semester 3 (Ganjil)',
         'semester_number': 3,
-        'start_date': '2025-09-01',
-        'end_date': '2026-01-31',
+        'start_date': isGanjilNow
+            ? '$activeStartYear-02-01'
+            : '$activeStartYear-09-01',
+        'end_date': isGanjilNow
+            ? '$activeStartYear-06-30'
+            : '${activeStartYear + 1}-01-31',
         'grading_scale_id': scaleId,
         'is_active': 0,
         'created_at': nowIso,
         'updated_at': nowIso,
       });
       final activeTermId = await txn.insert(DatabaseSchema.tableAcademicTerms, {
-        'academic_year': '2025/2026',
-        'semester_name': 'Semester 4 (Genap)',
+        'academic_year': '$activeStartYear/${activeStartYear + 1}',
+        'semester_name': isGanjilNow
+            ? 'Semester 4 (Ganjil)'
+            : 'Semester 4 (Genap)',
         'semester_number': 4,
-        'start_date': '2026-02-01',
-        'end_date': '2026-06-30',
+        'start_date': isGanjilNow
+            ? '$activeStartYear-09-01'
+            : '${activeStartYear + 1}-02-01',
+        'end_date': isGanjilNow
+            ? '${activeStartYear + 1}-01-31'
+            : '${activeStartYear + 1}-06-30',
         'grading_scale_id': scaleId,
         'is_active': 1,
         'created_at': nowIso,
@@ -282,13 +321,14 @@ abstract final class DemoDataSeeder {
         },
       ]);
 
-      // 3. Mata kuliah semester aktif
-      const activeCourses = [
+      // 3. Mata kuliah semester aktif (dengan warna identitas kurasi v2)
+      final activeCourses = <Map<String, Object>>[
         {
           'code': 'IF2401',
           'name': 'Pemrograman Mobile',
           'sks': 3,
           'lecturer': 'Dr. Hendra Wijaya, M.Kom.',
+          'color': CourseColor.storageValues[2], // Samudra
           'weekday': 1,
           'start': '08:00',
           'end': '10:30',
@@ -306,6 +346,7 @@ abstract final class DemoDataSeeder {
           'name': 'Basis Data Lanjut',
           'sks': 3,
           'lecturer': 'Siti Rahmawati, M.T.',
+          'color': CourseColor.storageValues[1], // Teal
           'weekday': 1,
           'start': '13:00',
           'end': '15:30',
@@ -323,6 +364,7 @@ abstract final class DemoDataSeeder {
           'name': 'Rekayasa Perangkat Lunak',
           'sks': 3,
           'lecturer': 'Budi Santoso, M.Sc.',
+          'color': CourseColor.storageValues[3], // Indigo
           'weekday': 2,
           'start': '09:30',
           'end': '12:00',
@@ -340,6 +382,7 @@ abstract final class DemoDataSeeder {
           'name': 'Jaringan Komputer',
           'sks': 3,
           'lecturer': 'Arif Nugroho, M.Eng.',
+          'color': CourseColor.storageValues[7], // Koral
           'weekday': 3,
           'start': '08:00',
           'end': '10:30',
@@ -356,6 +399,7 @@ abstract final class DemoDataSeeder {
           'name': 'Interaksi Manusia dan Komputer',
           'sks': 3,
           'lecturer': 'Dina Kusuma, M.Ds.',
+          'color': CourseColor.storageValues[4], // Lavender
           'weekday': 4,
           'start': '10:00',
           'end': '12:30',
@@ -373,6 +417,7 @@ abstract final class DemoDataSeeder {
           'name': 'Statistika dan Probabilitas',
           'sks': 3,
           'lecturer': 'Prof. Bambang Suryadi',
+          'color': CourseColor.storageValues[8], // Senja
           'weekday': 4,
           'start': '14:00',
           'end': '16:30',
@@ -389,6 +434,7 @@ abstract final class DemoDataSeeder {
           'name': 'Kewirausahaan Digital',
           'sks': 2,
           'lecturer': 'Rina Lestari, M.B.A.',
+          'color': CourseColor.storageValues[10], // Daun
           'weekday': 5,
           'start': '09:00',
           'end': '10:40',
@@ -410,6 +456,7 @@ abstract final class DemoDataSeeder {
           'course_name': c['name'],
           'credits': c['sks'],
           'lecturer_name': c['lecturer'],
+          'color_value': c['color'],
           'created_at': nowIso,
           'updated_at': nowIso,
         });
@@ -463,6 +510,7 @@ abstract final class DemoDataSeeder {
       final tugasCatId = categoryIdByName['tugas'];
       final praktikumCatId = categoryIdByName['praktikum'];
       final proyekCatId = categoryIdByName['proyek'];
+      final organisasiCatId = categoryIdByName['organisasi'];
 
       final assignmentsData = <Map<String, Object?>>[
         {
@@ -475,6 +523,11 @@ abstract final class DemoDataSeeder {
           'priority': 'high',
           'status': 'open',
           'completed_at': null,
+          'subtasks': [
+            ('Susun rute GoRouter utama', true),
+            ('Integrasi ViewModel dengan Provider', true),
+            ('Periksa transisi layar dan analisis lint', false),
+          ],
         },
         {
           'courseCode': 'IF2402',
@@ -486,6 +539,10 @@ abstract final class DemoDataSeeder {
           'priority': 'high',
           'status': 'open',
           'completed_at': null,
+          'subtasks': [
+            ('Jalankan EXPLAIN pada query laporan', true),
+            ('Tambahkan indeks komposit & bandingkan waktu', false),
+          ],
         },
         {
           'courseCode': 'IF2403',
@@ -497,6 +554,11 @@ abstract final class DemoDataSeeder {
           'priority': 'medium',
           'status': 'open',
           'completed_at': null,
+          'subtasks': [
+            ('Lengkapi diagram use case aktor utama', true),
+            ('Tinjau daftar kebutuhan non-fungsional', false),
+            ('Ekspor dokumen revisi ke format PDF', false),
+          ],
         },
         {
           'courseCode': 'IF2404',
@@ -504,6 +566,16 @@ abstract final class DemoDataSeeder {
           'title': 'Simulasi Subnetting & Routing Statis',
           'description': 'Kumpulkan berkas topologi dan tabel routing.',
           'due': baseDate.add(const Duration(days: 5)),
+          'priority': 'medium',
+          'status': 'open',
+          'completed_at': null,
+        },
+        {
+          'courseCode': null,
+          'categoryId': organisasiCatId,
+          'title': 'Rapat Koordinasi Kepanitiaan Seminar Kampus',
+          'description': 'Finalisasi susunan acara dan daftar pembicara tamu.',
+          'due': baseDate.add(const Duration(days: 4)),
           'priority': 'medium',
           'status': 'open',
           'completed_at': null,
@@ -537,7 +609,7 @@ abstract final class DemoDataSeeder {
       for (final a in assignmentsData) {
         final code = a['courseCode'] as String?;
         final courseId = code != null ? courseIdMap[code] : null;
-        await txn.insert(DatabaseSchema.tableAssignments, {
+        final assignmentId = await txn.insert(DatabaseSchema.tableAssignments, {
           'course_id': courseId,
           'category_id': a['categoryId'],
           'title': a['title'],
@@ -549,9 +621,51 @@ abstract final class DemoDataSeeder {
           'created_at': nowIso,
           'updated_at': nowIso,
         });
+
+        final subtasks = a['subtasks'] as List<(String, bool)>?;
+        if (subtasks != null) {
+          for (var i = 0; i < subtasks.length; i++) {
+            final (subTitle, isDone) = subtasks[i];
+            await txn.insert(DatabaseSchema.tableAssignmentSubtasks, {
+              'assignment_id': assignmentId,
+              'title': subTitle,
+              'is_done': isDone ? 1 : 0,
+              'sort_order': i,
+              'created_at': nowIso,
+              'updated_at': nowIso,
+            });
+          }
+        }
       }
 
-      // 5. Tandai status data contoh & onboarding selesai
+      // 5. Agenda akademik contoh (relatif terhadap hari ini)
+      final utsStart = DateTime(nowDate.year, nowDate.month, nowDate.day + 10);
+      final utsEnd = DateTime(nowDate.year, nowDate.month, nowDate.day + 14);
+      final uasStart = DateTime(nowDate.year, nowDate.month, nowDate.day + 45);
+      final uasEnd = DateTime(nowDate.year, nowDate.month, nowDate.day + 51);
+
+      await txn.insert(DatabaseSchema.tableAcademicEvents, {
+        'academic_term_id': activeTermId,
+        'title': 'Pekan Ujian Tengah Semester (UTS)',
+        'event_type': 'exam_mid',
+        'start_date': formatIsoDate(utsStart),
+        'end_date': formatIsoDate(utsEnd),
+        'notes': 'Siapkan kartu ujian dan jadwal ruangan.',
+        'created_at': nowIso,
+        'updated_at': nowIso,
+      });
+      await txn.insert(DatabaseSchema.tableAcademicEvents, {
+        'academic_term_id': activeTermId,
+        'title': 'Pekan Ujian Akhir Semester (UAS)',
+        'event_type': 'exam_final',
+        'start_date': formatIsoDate(uasStart),
+        'end_date': formatIsoDate(uasEnd),
+        'notes': 'Pastikan seluruh proyek dan tugas akhir sudah terkumpul.',
+        'created_at': nowIso,
+        'updated_at': nowIso,
+      });
+
+      // 6. Tandai status data contoh & onboarding selesai
       for (final entry in {
         SettingsKeys.demoDataLoaded: 'true',
         SettingsKeys.onboardingCompleted: 'true',

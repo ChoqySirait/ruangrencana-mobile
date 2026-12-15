@@ -288,8 +288,8 @@ class ProfileView extends StatelessWidget {
                     radius: 28,
                     backgroundColor: colorScheme.primary,
                     child: Text(
-                      profile.firstName.isNotEmpty
-                          ? profile.firstName[0].toUpperCase()
+                      profile.displayNickname.isNotEmpty
+                          ? profile.displayNickname[0].toUpperCase()
                           : 'M',
                       style: textTheme.headlineMedium?.copyWith(
                         color: colorScheme.onPrimary,
@@ -471,8 +471,12 @@ class _ProfileDetailTile extends StatelessWidget {
       leading: Icon(icon, color: colorScheme.primary),
       title: Text(label, style: textTheme.labelMedium),
       subtitle: Text(
-        value.isNotEmpty ? value : '-',
-        style: textTheme.bodyLarge,
+        value.isNotEmpty ? value : 'Belum diisi',
+        style: value.isNotEmpty
+            ? textTheme.bodyLarge
+            : textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
       ),
     );
   }

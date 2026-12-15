@@ -175,6 +175,9 @@ class CoursesViewModel extends ChangeNotifier {
       case CoursesChanged():
       case SchedulesChanged():
         await loadCourses();
+      case DataReloaded():
+        _selectedTermId = academicRepository.getActiveSemester()?.id;
+        await loadCourses();
       case TasksChanged():
       case GradingScaleChanged():
       case SettingsChanged():

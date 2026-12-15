@@ -258,6 +258,8 @@ class AcademicOverviewService {
       provisionalIps: provisionalIps,
       officialIps: officialIps,
       cumulativeIpk: cumulativeIpk,
+      hasProvisionalIpsData: weightedProvisionalPoints.isNotEmpty,
+      hasCumulativeIpkData: allCumulativeWeighted.isNotEmpty,
       activePassedSks: activePassedSks,
       historicalSemesters: List.unmodifiable(_historicalSemesters),
       courseGrades: courseSummaries,

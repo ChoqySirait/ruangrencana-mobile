@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ruangrencana/core/errors/error_mapper.dart';
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
+import 'package:ruangrencana/features/academic/scales/data/models/grading_scale_presets.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
 
 /// Draf representasi rentang skor untuk formulir konfigurasi skala nilai.
@@ -184,146 +185,17 @@ class GradingScaleFormViewModel extends ChangeNotifier {
 
   void applyPreset(String presetKey) {
     _ranges.clear();
-    switch (presetKey) {
-      case 'standard_plus_minus':
-        _ranges.addAll([
-          GradingScaleRangeDraft(
-            letter: 'A',
-            gradePoint: 4.00,
-            minScore: 85.0,
-            maxScore: 100.0,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'A-',
-            gradePoint: 3.70,
-            minScore: 80.0,
-            maxScore: 84.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'B+',
-            gradePoint: 3.30,
-            minScore: 75.0,
-            maxScore: 79.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'B',
-            gradePoint: 3.00,
-            minScore: 70.0,
-            maxScore: 74.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'B-',
-            gradePoint: 2.70,
-            minScore: 65.0,
-            maxScore: 69.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'C+',
-            gradePoint: 2.30,
-            minScore: 60.0,
-            maxScore: 64.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'C',
-            gradePoint: 2.00,
-            minScore: 55.0,
-            maxScore: 59.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'D',
-            gradePoint: 1.00,
-            minScore: 45.0,
-            maxScore: 54.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'E',
-            gradePoint: 0.00,
-            minScore: 0.0,
-            maxScore: 44.99,
-          ),
-        ]);
-        break;
-      case 'simple_5':
-        _ranges.addAll([
-          GradingScaleRangeDraft(
-            letter: 'A',
-            gradePoint: 4.00,
-            minScore: 85.0,
-            maxScore: 100.0,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'B',
-            gradePoint: 3.00,
-            minScore: 70.0,
-            maxScore: 84.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'C',
-            gradePoint: 2.00,
-            minScore: 55.0,
-            maxScore: 69.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'D',
-            gradePoint: 1.00,
-            minScore: 40.0,
-            maxScore: 54.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'E',
-            gradePoint: 0.00,
-            minScore: 0.0,
-            maxScore: 39.99,
-          ),
-        ]);
-        break;
-      case 'scale_7':
-        _ranges.addAll([
-          GradingScaleRangeDraft(
-            letter: 'A',
-            gradePoint: 4.00,
-            minScore: 85.0,
-            maxScore: 100.0,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'AB',
-            gradePoint: 3.50,
-            minScore: 77.5,
-            maxScore: 84.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'B',
-            gradePoint: 3.00,
-            minScore: 70.0,
-            maxScore: 77.49,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'BC',
-            gradePoint: 2.50,
-            minScore: 62.5,
-            maxScore: 69.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'C',
-            gradePoint: 2.00,
-            minScore: 55.0,
-            maxScore: 62.49,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'D',
-            gradePoint: 1.00,
-            minScore: 40.0,
-            maxScore: 54.99,
-          ),
-          GradingScaleRangeDraft(
-            letter: 'E',
-            gradePoint: 0.00,
-            minScore: 0.0,
-            maxScore: 39.99,
-          ),
-        ]);
-        break;
-    }
+    final preset = GradingScalePresets.byKey(presetKey);
+    _ranges.addAll(
+      preset.rules.map(
+        (rule) => GradingScaleRangeDraft(
+          letter: rule.letter,
+          gradePoint: rule.gradePoint,
+          minScore: rule.minScore,
+          maxScore: rule.maxScore,
+        ),
+      ),
+    );
     notifyListeners();
   }
 

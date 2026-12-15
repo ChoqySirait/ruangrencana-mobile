@@ -8,8 +8,12 @@ class DashboardSummary {
     required this.activeSemesterLabel,
     required this.provisionalIps,
     required this.cumulativeIpk,
+    this.hasProvisionalIpsData = false,
+    this.hasCumulativeIpkData = false,
     required this.activeSks,
     required this.activeCourseCount,
+    this.totalScheduleCount = 0,
+    this.totalAssignmentCount = 0,
     required this.todayDayOfWeek,
     required this.todaySchedules,
     required this.upcomingAssignments,
@@ -20,8 +24,12 @@ class DashboardSummary {
   final String activeSemesterLabel;
   final double provisionalIps;
   final double cumulativeIpk;
+  final bool hasProvisionalIpsData;
+  final bool hasCumulativeIpkData;
   final int activeSks;
   final int activeCourseCount;
+  final int totalScheduleCount;
+  final int totalAssignmentCount;
   final int todayDayOfWeek;
   final List<ScheduleItem> todaySchedules;
   final List<AssignmentItem> upcomingAssignments;

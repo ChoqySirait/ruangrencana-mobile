@@ -32,6 +32,61 @@ class _TasksViewState extends State<TasksView> {
     super.dispose();
   }
 
+  Widget _buildEmptyState(BuildContext context, TasksViewModel vm) {
+    if (vm.searchQuery.isNotEmpty) {
+      return EmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'Tugas tidak ditemukan',
+        description:
+            'Tidak ada tugas yang cocok dengan "${vm.searchQuery}". Coba kata kunci lain.',
+        actionLabel: 'Hapus Pencarian',
+        actionIcon: Icons.clear_rounded,
+        onAction: () {
+          _searchController.clear();
+          vm.clearSearch();
+          setState(() {});
+        },
+      );
+    }
+
+    if (vm.allAssignments.isEmpty) {
+      return EmptyState(
+        icon: Icons.assignment_outlined,
+        title: 'Belum ada tugas tercatat',
+        description: 'Catat tugas kuliah, proyek, atau pengingat pribadimu agar tenggat selalu terkendali.',
+        actionLabel: 'Tambah Tugas',
+        actionIcon: Icons.add_rounded,
+        onAction: () => context.pushNamed(AppRoutes.addTask),
+      );
+    }
+
+    return switch (vm.selectedFilter) {
+      AssignmentFilter.overdue => EmptyState(
+        icon: Icons.verified_outlined,
+        title: 'Tidak ada tugas terlambat',
+        description: 'Mantap! Semua tenggat masih dalam kendali.',
+        actionLabel: 'Lihat Semua Tugas',
+        onAction: () => vm.setFilter(AssignmentFilter.all),
+      ),
+      AssignmentFilter.completed => EmptyState(
+        icon: Icons.check_circle_outline_rounded,
+        title: 'Belum ada tugas selesai',
+        description:
+            'Centang tugas yang sudah kamu selesaikan agar tercatat di sini.',
+        actionLabel: 'Lihat Tugas Mendatang',
+        onAction: () => vm.setFilter(AssignmentFilter.upcoming),
+      ),
+      AssignmentFilter.upcoming || AssignmentFilter.all => EmptyState(
+        icon: Icons.task_alt_rounded,
+        title: 'Tidak ada tugas mendatang',
+        description: 'Semua tugasmu sudah beres. Tambahkan tugas baru kapan saja saat ada tenggat berikutnya.',
+        actionLabel: 'Tambah Tugas',
+        actionIcon: Icons.add_rounded,
+        onAction: () => context.pushNamed(AppRoutes.addTask),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<TasksViewModel>();
@@ -171,30 +226,7 @@ class _TasksViewState extends State<TasksView> {
                       key: ValueKey('empty-${vm.selectedFilter.name}'),
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(AppSpacing.md),
-                        child: EmptyState(
-                          icon: vm.searchQuery.isNotEmpty
-                              ? Icons.search_off_rounded
-                              : Icons.task_alt_rounded,
-                          title: vm.searchQuery.isNotEmpty
-                              ? 'Tugas Tidak Ditemukan'
-                              : 'Belum Ada Tugas (${vm.selectedFilter.label})',
-                          description: vm.searchQuery.isNotEmpty
-                              ? 'Tidak ada tugas yang cocok dengan "${vm.searchQuery}". Coba kata kunci lain.'
-                              : 'Tekan tombol Tambah Tugas untuk mencatat tenggat kuliah baru.',
-                          actionLabel: vm.searchQuery.isNotEmpty
-                              ? 'Hapus Pencarian'
-                              : 'Tambah Tugas',
-                          actionIcon: vm.searchQuery.isNotEmpty
-                              ? Icons.clear_rounded
-                              : Icons.add_rounded,
-                          onAction: vm.searchQuery.isNotEmpty
-                              ? () {
-                                  _searchController.clear();
-                                  vm.clearSearch();
-                                  setState(() {});
-                                }
-                              : () => context.pushNamed(AppRoutes.addTask),
-                        ),
+                        child: _buildEmptyState(context, vm),
                       ),
                     )
                   : ListView.separated(

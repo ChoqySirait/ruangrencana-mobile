@@ -304,6 +304,7 @@ class TasksViewModel extends ChangeNotifier {
         await refresh();
       case DayChanged():
       case AppResumed():
+      case DataReloaded():
         _safeNotify();
       case SchedulesChanged():
       case GradingScaleChanged():

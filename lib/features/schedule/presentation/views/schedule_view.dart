@@ -14,6 +14,7 @@ import '../../../../core/widgets/motion/app_haptics.dart';
 import '../../../../core/widgets/motion/fade_slide_in.dart';
 import '../../../../core/widgets/motion/fade_through_switcher.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../courses/data/repositories/course_repository.dart';
 import '../view_models/schedule_view_model.dart';
 import '../widgets/schedule_card.dart';
 
@@ -24,6 +25,11 @@ class ScheduleView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ScheduleViewModel>();
+    final hasActiveCourses = context
+        .read<CourseRepository>()
+        .getActiveCourses()
+        .isNotEmpty;
+    final activeWeekdays = vm.activeWeekdays;
     final schedules = vm.schedulesForSelectedDay;
     final selectedDayName = DateFormatter.fullDayName(vm.selectedDayOfWeek);
     final colorScheme = context.colorScheme;
@@ -48,11 +54,11 @@ class ScheduleView extends StatelessWidget {
           vertical: AppSpacing.xs,
         ),
         children: [
-          // Pemilih hari mingguan (Sen - Sab) dengan transisi warna halus
+          // Pemilih hari mingguan sesuai hari kuliah aktif pengguna
           AppCard(
             padding: const EdgeInsets.all(AppSpacing.xs),
             child: Row(
-              children: ScheduleViewModel.activeDays.map((day) {
+              children: activeWeekdays.map((day) {
                 final isSelected = day == vm.selectedDayOfWeek;
                 final classCount = vm.classCountForDay(day);
                 final dayLabel = DateFormatter.shortDayName(day);
@@ -147,9 +153,32 @@ class ScheduleView extends StatelessWidget {
               key: ValueKey<int>(vm.selectedDayOfWeek),
               child: schedules.isEmpty
                   ? EmptyState(
-                      icon: Icons.event_available_outlined,
-                      title: 'Tidak ada kelas pada hari $selectedDayName',
-                      description: 'Manfaatkan waktu kosong ini untuk menyelesaikan tugas atau meninjau materi kuliah.',
+                      icon: vm.hasAnySchedule
+                          ? Icons.event_available_outlined
+                          : Icons.calendar_today_outlined,
+                      title: !vm.hasAnySchedule
+                          ? (hasActiveCourses
+                                ? 'Belum ada jadwal kelas'
+                                : 'Jadwal kuliahmu masih kosong')
+                          : 'Tidak ada kelas pada hari $selectedDayName',
+                      description: !vm.hasAnySchedule
+                          ? (hasActiveCourses
+                                ? 'Buka salah satu mata kuliahmu untuk menambahkan hari, jam, dan ruang kelas.'
+                                : 'Tambahkan mata kuliah pertamamu, lalu atur jadwal kelasnya.')
+                          : 'Manfaatkan waktu kosong ini untuk menyelesaikan tugas atau meninjau materi kuliah.',
+                      actionLabel: !vm.hasAnySchedule
+                          ? (hasActiveCourses
+                                ? 'Atur di Mata Kuliah'
+                                : 'Tambah Mata Kuliah')
+                          : 'Kelola Mata Kuliah',
+                      actionIcon: !vm.hasAnySchedule && !hasActiveCourses
+                          ? Icons.add_rounded
+                          : Icons.list_alt_rounded,
+                      onAction: () => context.pushNamed(
+                        !vm.hasAnySchedule && !hasActiveCourses
+                            ? AppRoutes.addCourse
+                            : AppRoutes.courses,
+                      ),
                     )
                   : Column(
                       children: schedules.indexed

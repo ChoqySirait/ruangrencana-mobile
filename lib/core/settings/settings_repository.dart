@@ -126,7 +126,7 @@ class SqliteSettingsRepository implements SettingsRepository {
     if (!raw.containsKey(SettingsKeys.onboardingCompleted)) {
       if (hasLegacySeed) {
         onboardingCompleted = true;
-        demoDataLoaded = true;
+        demoDataLoaded = await _isLegacyDemoProfile(db);
         needsPersistMigration = true;
       } else {
         final hasExistingUserData = await _hasExistingUserData(db);
@@ -318,6 +318,23 @@ class SqliteSettingsRepository implements SettingsRepository {
     AppSettings s, {
     bool removeLegacyKeys = false,
   }) async {
+    await db.transaction((txn) async {
+      await writeEntriesInTransaction(
+        txn,
+        s,
+        removeLegacyKeys: removeLegacyKeys,
+      );
+    });
+  }
+
+  /// Menulis seluruh entri [AppSettings] ke tabel `app_preferences` di dalam
+  /// transaksi SQLite yang sedang berjalan (dipakai untuk commit atomik onboarding
+  /// dan reset data contoh tanpa membuka transaksi bersarang).
+  Future<void> writeEntriesInTransaction(
+    DatabaseExecutor txn,
+    AppSettings s, {
+    bool removeLegacyKeys = false,
+  }) async {
     final now = clock.now().toUtc().toIso8601String();
     final entries = <String, String?>{
       SettingsKeys.themeMode: s.themeMode.name,
@@ -362,37 +379,53 @@ class SqliteSettingsRepository implements SettingsRepository {
       SettingsKeys.lastBackupAt: s.lastBackupAt?.toUtc().toIso8601String(),
     };
 
-    await db.transaction((txn) async {
-      for (final entry in entries.entries) {
-        if (entry.value == null) {
-          await txn.delete(
-            DatabaseSchema.tableAppPreferences,
-            where: 'preference_key = ?',
-            whereArgs: [entry.key],
-          );
-        } else {
-          await txn.insert(DatabaseSchema.tableAppPreferences, {
-            'preference_key': entry.key,
-            'preference_value': entry.value,
-            'updated_at': now,
-          }, conflictAlgorithm: ConflictAlgorithm.replace);
-        }
-      }
-
-      if (removeLegacyKeys) {
+    for (final entry in entries.entries) {
+      if (entry.value == null) {
         await txn.delete(
           DatabaseSchema.tableAppPreferences,
-          where: 'preference_key IN (?, ?, ?, ?, ?)',
-          whereArgs: [
-            SettingsKeys.legacyNotifyClass,
-            SettingsKeys.legacyNotifyDeadline,
-            SettingsKeys.legacyNotifyWeekly,
-            SettingsKeys.legacyTargetSks,
-            SettingsKeys.legacyInitialSeedCompleted,
-          ],
+          where: 'preference_key = ?',
+          whereArgs: [entry.key],
         );
+      } else {
+        await txn.insert(DatabaseSchema.tableAppPreferences, {
+          'preference_key': entry.key,
+          'preference_value': entry.value,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
-    });
+    }
+
+    if (removeLegacyKeys) {
+      await txn.delete(
+        DatabaseSchema.tableAppPreferences,
+        where: 'preference_key IN (?, ?, ?, ?, ?)',
+        whereArgs: [
+          SettingsKeys.legacyNotifyClass,
+          SettingsKeys.legacyNotifyDeadline,
+          SettingsKeys.legacyNotifyWeekly,
+          SettingsKeys.legacyTargetSks,
+          SettingsKeys.legacyInitialSeedCompleted,
+        ],
+      );
+    }
+  }
+
+  /// Memeriksa apakah profil pada instalasi v1 yang di-upgrade masih berupa
+  /// profil demo bawaan sehingga pengguna v1 yang sudah mengubah profilnya
+  /// tidak terkena banner data contoh palsu.
+  Future<bool> _isLegacyDemoProfile(Database db) async {
+    final rows = await db.query(
+      DatabaseSchema.tableStudentProfiles,
+      columns: ['full_name', 'student_number'],
+      orderBy: 'id ASC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    final fullName = (rows.first['full_name'] as String? ?? '').trim();
+    final studentNumber = (rows.first['student_number'] as String? ?? '')
+        .trim();
+    return fullName.toLowerCase() == 'mahasiswa demo' ||
+        studentNumber.toUpperCase() == 'DEMO-001';
   }
 
   Future<bool> _hasExistingUserData(Database db) async {

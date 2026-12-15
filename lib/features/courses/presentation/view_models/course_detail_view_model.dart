@@ -421,6 +421,7 @@ class CourseDetailViewModel extends ChangeNotifier {
       case SchedulesChanged():
       case TasksChanged():
       case GradingScaleChanged():
+      case DataReloaded():
         load();
       case TermChanged():
       case SettingsChanged():

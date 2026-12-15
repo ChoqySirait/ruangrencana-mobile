@@ -58,17 +58,19 @@ class DefaultDashboardRepository implements DashboardRepository {
     final academic = academicRepository.getAcademicOverview();
     final urgentHours = settingsRepository?.current.urgentThresholdHours ?? 48;
 
+    final allSchedules = scheduleRepository.getAllSchedules();
+    final allAssignments = taskRepository.getAllAssignments();
+
     // Catatan: konsep "kelas berikutnya" penuh dirombak pada F07 (E1).
     final displayDay = now.weekday == DateTime.sunday
         ? DateTime.monday
         : now.weekday;
     var todaySchedules = scheduleRepository.getSchedulesForDay(displayDay);
-    if (todaySchedules.isEmpty) {
+    if (todaySchedules.isEmpty && allSchedules.isNotEmpty) {
       todaySchedules = scheduleRepository.getSchedulesForDay(DateTime.monday);
     }
 
-    final activeTasks = taskRepository
-        .getAllAssignments()
+    final activeTasks = allAssignments
         .where((task) => !task.isCompleted)
         .toList(growable: false);
 
@@ -81,11 +83,15 @@ class DefaultDashboardRepository implements DashboardRepository {
       activeSemesterLabel: academic.activeSemesterLabel,
       provisionalIps: academic.provisionalIps,
       cumulativeIpk: academic.cumulativeIpk,
+      hasProvisionalIpsData: academic.hasProvisionalIpsData,
+      hasCumulativeIpkData: academic.hasCumulativeIpkData,
       activeSks: academic.activeSks,
       activeCourseCount: academic.courseGrades.length,
+      totalScheduleCount: allSchedules.length,
+      totalAssignmentCount: allAssignments.length,
       todayDayOfWeek: todaySchedules.isNotEmpty
           ? todaySchedules.first.dayOfWeek
-          : displayDay,
+          : now.weekday,
       todaySchedules: todaySchedules,
       upcomingAssignments: activeTasks.take(3).toList(growable: false),
       urgentAssignmentCount: urgentCount,

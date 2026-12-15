@@ -52,6 +52,12 @@ final class AppResumed extends AppEvent {
   const AppResumed();
 }
 
+/// Dipancarkan setelah seluruh repositori dimuat ulang secara massal
+/// (mis. selesai onboarding, memuat data contoh, atau reset data).
+final class DataReloaded extends AppEvent {
+  const DataReloaded();
+}
+
 /// Event bus ringan berbasis `StreamController.broadcast` untuk menggantikan
 /// rantai callback manual antar-ViewModel.
 class AppEventBus {

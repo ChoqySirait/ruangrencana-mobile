@@ -8,6 +8,7 @@ import '../../features/calendar/data/repositories/academic_event_repository.dart
 import '../../features/courses/data/repositories/assessment_component_repository.dart';
 import '../../features/courses/data/repositories/course_repository.dart';
 import '../../features/dashboard/data/repositories/dashboard_repository.dart';
+import '../../features/onboarding/data/repositories/onboarding_repository.dart';
 import '../../features/profile/data/repositories/profile_repository.dart';
 import '../../features/schedule/data/repositories/schedule_repository.dart';
 import '../../features/tasks/data/repositories/task_category_repository.dart';
@@ -43,6 +44,7 @@ class AppBootstrapResult {
     required this.academicOverviewService,
     required this.academicRepository,
     required this.dashboardRepository,
+    required this.onboardingRepository,
   });
 
   final AppDatabase appDatabase;
@@ -63,6 +65,7 @@ class AppBootstrapResult {
   final AcademicOverviewService academicOverviewService;
   final AcademicRepository academicRepository;
   final DashboardRepository dashboardRepository;
+  final OnboardingRepository onboardingRepository;
 }
 
 /// Satu-satunya jalur inisialisasi aplikasi RuangRencana (menghilangkan duplikasi
@@ -182,6 +185,21 @@ abstract final class AppBootstrap {
       settingsRepository: settingsRepo,
       clock: clock,
     );
+    final onboardingRepo = SqliteOnboardingRepository(
+      appDatabase: dbManager,
+      settingsRepository: settingsRepo,
+      profileRepository: profileRepo,
+      termRepository: termRepo,
+      gradingScaleRepository: gradingScaleRepo,
+      courseRepository: courseRepo,
+      scheduleRepository: scheduleRepo,
+      taskCategoryRepository: taskCategoryRepo,
+      taskRepository: taskRepo,
+      academicEventRepository: academicEventRepo,
+      academicRepository: academicRepo,
+      eventBus: eventBus,
+      clock: clock,
+    );
 
     AppLogger.info('AppBootstrap', 'Inisialisasi RuangRencana selesai.');
 
@@ -204,6 +222,7 @@ abstract final class AppBootstrap {
       academicOverviewService: overviewService,
       academicRepository: academicRepo,
       dashboardRepository: dashboardRepo,
+      onboardingRepository: onboardingRepo,
     );
   }
 }

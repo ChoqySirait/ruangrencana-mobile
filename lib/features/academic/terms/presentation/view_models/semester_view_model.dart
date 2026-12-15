@@ -174,6 +174,8 @@ class SemesterViewModel extends ChangeNotifier {
         case GradingScaleChanged():
           await repository.load();
           refresh();
+        case DataReloaded():
+          refresh();
         case TasksChanged():
         case SchedulesChanged():
         case SettingsChanged():

@@ -112,6 +112,7 @@ class CalendarViewModel extends ChangeNotifier {
       case CoursesChanged():
       case TermChanged():
       case DayChanged():
+      case DataReloaded():
         notifyListeners();
       case GradingScaleChanged():
       case SettingsChanged():

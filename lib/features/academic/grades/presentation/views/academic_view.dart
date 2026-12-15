@@ -86,17 +86,28 @@ class AcademicView extends StatelessWidget {
               builder: (context) {
                 final ipsCard = MetricTile(
                   label: 'IPS Sementara',
-                  numericValue: overview.provisionalIps,
+                  numericValue: overview.hasProvisionalIpsData
+                      ? overview.provisionalIps
+                      : null,
+                  formattedValue: overview.hasProvisionalIpsData ? null : '—',
                   decimalPlaces: 2,
-                  subtitle:
-                      '${overview.activeSks} SKS • ${overview.finalizedCourseCount}/${overview.courseGrades.length} final',
+                  subtitle: overview.hasProvisionalIpsData
+                      ? '${overview.activeSks} SKS • ${overview.finalizedCourseCount}/${overview.courseGrades.length} final'
+                      : (overview.courseGrades.isEmpty
+                            ? 'Belum ada mata kuliah'
+                            : 'Belum ada nilai masuk'),
                   accentColor: colorScheme.primary,
                 );
                 final ipkCard = MetricTile(
                   label: 'IPK Kumulatif',
-                  numericValue: overview.cumulativeIpk,
+                  numericValue: overview.hasCumulativeIpkData
+                      ? overview.cumulativeIpk
+                      : null,
+                  formattedValue: overview.hasCumulativeIpkData ? null : '—',
                   decimalPlaces: 2,
-                  subtitle: '${overview.totalPassedSks} SKS lulus',
+                  subtitle: overview.hasCumulativeIpkData
+                      ? '${overview.totalPassedSks} SKS lulus'
+                      : 'Belum ada nilai final',
                   accentColor: semantic.success,
                 );
                 if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.5) {
@@ -333,7 +344,17 @@ class AcademicView extends StatelessWidget {
               actionIcon: Icons.add_rounded,
               onAction: () => context.pushNamed(AppRoutes.addCourse),
             )
-          else
+          else ...[
+            if (!overview.hasProvisionalIpsData)
+              const Padding(
+                padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                child: EmptyState(
+                  compact: true,
+                  icon: Icons.grading_outlined,
+                  title: 'Belum ada nilai dimasukkan',
+                  description: 'Ketuk salah satu mata kuliah di bawah untuk mengatur bobot penilaian dan mulai mencatat skor.',
+                ),
+              ),
             ...overview.courseGrades.indexed.map(
               (entry) => Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -349,6 +370,7 @@ class AcademicView extends StatelessWidget {
                 ),
               ),
             ),
+          ],
           const SizedBox(height: AppSpacing.md),
         ],
       ),

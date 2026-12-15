@@ -57,6 +57,7 @@ class AcademicViewModel extends ChangeNotifier {
           await repository.load();
           refresh();
         case SettingsChanged():
+        case DataReloaded():
           refresh();
         case TasksChanged():
         case SchedulesChanged():

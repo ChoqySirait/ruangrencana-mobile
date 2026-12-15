@@ -1,5 +1,7 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:ruangrencana/app/router/app_router.dart';
 import 'package:ruangrencana/app/theme/app_radius.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
@@ -130,14 +132,22 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
             staggerIndex: 1,
             child: Builder(
               builder: (context) {
+                final hasCourses = overview.courseGrades.isNotEmpty;
+                final hasAnyIpkContext =
+                    hasCourses || overview.hasCumulativeIpkData;
                 final ipsCard = MetricTile(
                   label: 'Proyeksi IPS',
-                  numericValue: vm.simulatedIps,
+                  numericValue: hasCourses ? vm.simulatedIps : null,
+                  formattedValue: hasCourses ? null : '—',
                   decimalPlaces: 2,
-                  subtitle:
-                      'Asli ${overview.provisionalIps.toStringAsFixed(2)}',
-                  deltaLabel:
-                      'Δ ${GradeSimulatorViewModel.formatDelta(vm.ipsDelta)}',
+                  subtitle: overview.hasProvisionalIpsData
+                      ? 'Asli ${overview.provisionalIps.toStringAsFixed(2)}'
+                      : (hasCourses
+                            ? 'Belum ada nilai asli'
+                            : 'Belum ada data'),
+                  deltaLabel: hasCourses
+                      ? 'Δ ${GradeSimulatorViewModel.formatDelta(vm.ipsDelta)}'
+                      : null,
                   deltaTone: vm.ipsDelta > 0.001
                       ? StatusTone.success
                       : (vm.ipsDelta < -0.001
@@ -147,11 +157,17 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                 );
                 final ipkCard = MetricTile(
                   label: 'Proyeksi IPK',
-                  numericValue: vm.simulatedIpk,
+                  numericValue: hasAnyIpkContext ? vm.simulatedIpk : null,
+                  formattedValue: hasAnyIpkContext ? null : '—',
                   decimalPlaces: 2,
-                  subtitle: 'Asli ${overview.cumulativeIpk.toStringAsFixed(2)}',
-                  deltaLabel:
-                      'Δ ${GradeSimulatorViewModel.formatDelta(vm.ipkDelta)}',
+                  subtitle: overview.hasCumulativeIpkData
+                      ? 'Asli ${overview.cumulativeIpk.toStringAsFixed(2)}'
+                      : (hasAnyIpkContext
+                            ? 'Belum ada nilai final'
+                            : 'Belum ada data'),
+                  deltaLabel: hasAnyIpkContext
+                      ? 'Δ ${GradeSimulatorViewModel.formatDelta(vm.ipkDelta)}'
+                      : null,
                   deltaTone: vm.ipkDelta > 0.001
                       ? StatusTone.success
                       : (vm.ipkDelta < -0.001
@@ -379,10 +395,13 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
           const SizedBox(height: AppSpacing.xs),
 
           if (overview.courseGrades.isEmpty) ...[
-            const EmptyState(
+            EmptyState(
               icon: Icons.calculate_outlined,
-              title: 'Tidak ada mata kuliah aktif',
-              description: 'Tambahkan mata kuliah di semester aktif untuk menjalankan simulasi nilai.',
+              title: 'Belum ada mata kuliah aktif',
+              description: 'Tambahkan mata kuliah di semester aktif untuk mulai menjalankan simulasi nilai dan target IPK.',
+              actionLabel: 'Tambah Mata Kuliah',
+              actionIcon: Icons.add_rounded,
+              onAction: () => context.pushNamed(AppRoutes.addCourse),
             ),
           ] else ...[
             ...overview.courseGrades.indexed.map((entry) {

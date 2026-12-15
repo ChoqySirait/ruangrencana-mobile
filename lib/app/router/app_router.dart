@@ -14,6 +14,7 @@ import '../../features/courses/presentation/views/course_detail_view.dart';
 import '../../features/courses/presentation/views/course_form_view.dart';
 import '../../features/courses/presentation/views/courses_view.dart';
 import '../../features/dashboard/presentation/views/dashboard_view.dart';
+import '../../features/onboarding/presentation/views/onboarding_view.dart';
 import '../../features/profile/presentation/views/profile_view.dart';
 import '../../features/schedule/presentation/views/schedule_view.dart';
 import '../../features/settings/presentation/views/appearance_settings_view.dart';
@@ -25,6 +26,9 @@ import '../../features/tasks/presentation/views/tasks_view.dart';
 /// Daftar nama rute terpusat agar navigasi GoRouter tetap terprediksi
 /// dan bebas dari salah ketik string.
 abstract final class AppRoutes {
+  // Pengalaman pertama kali (di luar shell)
+  static const String onboarding = 'onboarding';
+
   // Destinasi utama (persistent bottom navigation)
   static const String beranda = 'beranda';
   static const String jadwal = 'jadwal';
@@ -62,13 +66,41 @@ abstract final class AppRoutes {
 /// dengan [FadeThroughBranchContainer] agar state setiap tab tetap terjaga
 /// sekaligus menampilkan transisi *fade through* singkat antar-tab.
 abstract final class AppRouter {
-  static GoRouter createRouter({String initialLocation = '/beranda'}) {
+  static GoRouter createRouter({
+    String initialLocation = '/beranda',
+    Listenable? refreshListenable,
+    bool Function()? isOnboardingCompleted,
+    String Function()? startTabLocation,
+  }) {
     final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
     return GoRouter(
       navigatorKey: rootNavigatorKey,
       initialLocation: initialLocation,
+      refreshListenable: refreshListenable,
+      redirect: isOnboardingCompleted == null
+          ? null
+          : (context, state) {
+              final completed = isOnboardingCompleted();
+              final isOnOnboarding = state.matchedLocation == '/onboarding';
+              if (!completed && !isOnOnboarding) {
+                return '/onboarding';
+              }
+              if (completed && isOnOnboarding) {
+                return startTabLocation?.call() ?? '/beranda';
+              }
+              return null;
+            },
       routes: [
+        // Pengalaman pertama kali (di luar StatefulShellRoute)
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: '/onboarding',
+          name: AppRoutes.onboarding,
+          pageBuilder: (context, state) =>
+              buildSharedAxisPage(state: state, child: const OnboardingView()),
+        ),
+
         StatefulShellRoute(
           builder: (context, state, navigationShell) {
             return AppShellScaffold(navigationShell: navigationShell);
