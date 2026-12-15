@@ -28,6 +28,8 @@ class AppCard extends StatelessWidget {
     this.variant = AppCardVariant.filled,
     this.padding = const EdgeInsets.all(AppSpacing.md),
     this.borderRadius = AppRadius.circularMd,
+    this.backgroundColor,
+    this.borderColor,
     this.onTap,
     this.onLongPress,
     this.semanticsLabel,
@@ -39,6 +41,8 @@ class AppCard extends StatelessWidget {
   final AppCardVariant variant;
   final EdgeInsetsGeometry? padding;
   final BorderRadius borderRadius;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String? semanticsLabel;
@@ -49,7 +53,7 @@ class AppCard extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final isDark = context.isDarkMode;
 
-    final (backgroundColor, borderSide, foregroundColor) = switch (variant) {
+    final (resolvedBg, resolvedSide, foregroundColor) = switch (variant) {
       AppCardVariant.filled => (
         colorScheme.surfaceContainerLow,
         BorderSide(
@@ -75,6 +79,10 @@ class AppCard extends StatelessWidget {
         colorScheme.onSurface,
       ),
     };
+    final effectiveBg = backgroundColor ?? resolvedBg;
+    final effectiveSide = borderColor != null
+        ? BorderSide(color: borderColor!, width: 1.4)
+        : resolvedSide;
 
     final innerContent = padding != null
         ? Padding(padding: padding!, child: child)
@@ -91,10 +99,10 @@ class AppCard extends StatelessWidget {
     final isInteractive = onTap != null || onLongPress != null;
 
     Widget card = Material(
-      color: backgroundColor,
+      color: effectiveBg,
       shape: RoundedRectangleBorder(
         borderRadius: borderRadius,
-        side: borderSide,
+        side: effectiveSide,
       ),
       clipBehavior: clipBehavior,
       child: isInteractive

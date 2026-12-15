@@ -153,6 +153,8 @@ class AcademicOverviewService {
             letterGrade: letter,
             gradePoint: gradePoint,
             isFinalReady: calc.isFinalReady,
+            colorValue: cRow['color_value'] as int?,
+            iconKey: cRow['icon_key'] as String?,
           ),
         );
       }

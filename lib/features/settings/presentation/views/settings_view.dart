@@ -21,6 +21,9 @@ class SettingsView extends StatelessWidget {
     final appearanceSummary = context.select<SettingsViewModel, String>(
       (vm) => vm.appearanceSummary,
     );
+    final scheduleSummary = context.select<SettingsViewModel, String>(
+      (vm) => vm.scheduleSettingsSummary,
+    );
     final taskSummary = context.select<SettingsViewModel, String>(
       (vm) => vm.taskSettingsSummary,
     );
@@ -45,6 +48,13 @@ class SettingsView extends StatelessWidget {
                       'Tema terang/gelap, warna aksen, ukuran teks, animasi',
                   valueLabel: appearanceSummary,
                   onTap: () => context.pushNamed(AppRoutes.appearanceSettings),
+                ),
+                SettingsTile(
+                  leadingIcon: Icons.calendar_view_week_outlined,
+                  title: 'Jadwal',
+                  subtitle: 'Hari kuliah aktif, awal minggu, format jam, tampilan default',
+                  valueLabel: scheduleSummary,
+                  onTap: () => context.pushNamed(AppRoutes.scheduleSettings),
                 ),
                 SettingsTile(
                   leadingIcon: Icons.task_alt_rounded,

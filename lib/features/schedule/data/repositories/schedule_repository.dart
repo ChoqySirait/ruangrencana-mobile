@@ -80,7 +80,9 @@ class SqliteScheduleRepository implements ScheduleRepository {
       SELECT s.id, s.course_id, s.weekday, s.start_time, s.end_time,
              s.classroom, s.session_type,
              c.course_code, c.course_name, c.credits, c.lecturer_name,
-             c.color_value AS course_color_value, t.is_active
+             c.color_value AS course_color_value,
+             c.icon_key AS course_icon_key,
+             t.is_active
       FROM ${DatabaseSchema.tableClassSchedules} s
       INNER JOIN ${DatabaseSchema.tableCourses} c ON c.id = s.course_id
       INNER JOIN ${DatabaseSchema.tableAcademicTerms} t ON t.id = c.academic_term_id
@@ -106,6 +108,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
               r['session_type'] as String?,
             ),
             courseColorValue: r['course_color_value'] as int?,
+            courseIconKey: r['course_icon_key'] as String?,
           ),
         )
         .toList(growable: false);
@@ -154,7 +157,8 @@ class SqliteScheduleRepository implements ScheduleRepository {
       SELECT s.id, s.course_id, s.weekday, s.start_time, s.end_time,
              s.classroom, s.session_type,
              c.course_code, c.course_name, c.credits, c.lecturer_name,
-             c.color_value AS course_color_value
+             c.color_value AS course_color_value,
+             c.icon_key AS course_icon_key
       FROM ${DatabaseSchema.tableClassSchedules} s
       INNER JOIN ${DatabaseSchema.tableCourses} c ON c.id = s.course_id
       INNER JOIN ${DatabaseSchema.tableAcademicTerms} t ON t.id = c.academic_term_id
@@ -187,6 +191,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
               r['session_type'] as String?,
             ),
             courseColorValue: r['course_color_value'] as int?,
+            courseIconKey: r['course_icon_key'] as String?,
           ),
         );
       }

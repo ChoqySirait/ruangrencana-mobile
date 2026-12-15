@@ -12,6 +12,8 @@ class HistoricalCourseGradeRecord {
     required this.letterGrade,
     required this.gradePoint,
     required this.isFinalReady,
+    this.colorValue,
+    this.iconKey,
   });
 
   final String courseId;
@@ -22,6 +24,8 @@ class HistoricalCourseGradeRecord {
   final String letterGrade;
   final double gradePoint;
   final bool isFinalReady;
+  final int? colorValue;
+  final String? iconKey;
 
   bool get isPassed => gradePoint > 0.0;
 }

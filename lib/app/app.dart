@@ -280,6 +280,8 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     _scheduleViewModel = ScheduleViewModel(
       repository: _scheduleRepository,
       settingsRepository: _settingsRepository,
+      academicEventRepository: _academicEventRepository,
+      termRepository: _termRepository,
       eventBus: _eventBus,
       clock: _clock,
     );
@@ -305,6 +307,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     _coursesViewModel = CoursesViewModel(
       courseRepository: _courseRepository,
       academicRepository: _academicRepository,
+      taskRepository: _taskRepository,
       eventBus: _eventBus,
     );
 

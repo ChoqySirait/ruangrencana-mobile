@@ -1,6 +1,46 @@
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
+import 'package:ruangrencana/features/schedule/data/models/schedule_item.dart';
 
 const Object _sentinel = Object();
+
+/// Draft sesi jadwal mingguan yang disunting bersama formulir mata kuliah.
+class CourseScheduleDraft {
+  const CourseScheduleDraft({
+    this.existingScheduleId,
+    required this.weekday,
+    required this.startTime,
+    required this.endTime,
+    required this.room,
+    this.sessionType = ScheduleSessionType.lecture,
+  });
+
+  final int? existingScheduleId;
+  final int weekday;
+  final String startTime;
+  final String endTime;
+  final String room;
+  final ScheduleSessionType sessionType;
+
+  CourseScheduleDraft copyWith({
+    Object? existingScheduleId = _sentinel,
+    int? weekday,
+    String? startTime,
+    String? endTime,
+    String? room,
+    ScheduleSessionType? sessionType,
+  }) {
+    return CourseScheduleDraft(
+      existingScheduleId: identical(existingScheduleId, _sentinel)
+          ? this.existingScheduleId
+          : existingScheduleId as int?,
+      weekday: weekday ?? this.weekday,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      room: room ?? this.room,
+      sessionType: sessionType ?? this.sessionType,
+    );
+  }
+}
 
 /// Model komponen penilaian mata kuliah yang tersimpan di basis data SQLite.
 class CourseAssessmentComponent extends AssessmentComponentInput {

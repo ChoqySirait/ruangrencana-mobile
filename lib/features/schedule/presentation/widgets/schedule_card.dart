@@ -1,91 +1,229 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/app_course_colors.dart';
+import '../../../../app/theme/app_motion.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_text_styles.dart';
 import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/course_color_widgets.dart';
+import '../../../../core/widgets/course_visuals.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../data/models/schedule_item.dart';
+import '../../data/services/class_timeline_service.dart';
 
-/// Kartu sesi kelas yang dapat digunakan ulang di halaman Beranda maupun Jadwal.
+/// Kartu sesi kelas berwarna identitas mata kuliah dengan dukungan format jam
+/// 12/24, jenis sesi, dosen, sorotan kelas sedang berlangsung, serta penanda bentrok.
 class ScheduleCard extends StatelessWidget {
-  const ScheduleCard({required this.item, this.onTap, super.key});
+  const ScheduleCard({
+    required this.item,
+    this.onTap,
+    this.use24HourFormat = true,
+    this.ongoingInfo,
+    this.isConflicting = false,
+    this.conflictingWith = const [],
+    super.key,
+  });
 
   final ScheduleItem item;
   final VoidCallback? onTap;
+  final bool use24HourFormat;
+  final OngoingClassInfo? ongoingInfo;
+  final bool isConflicting;
+  final List<ScheduleItem> conflictingWith;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
     final textTheme = context.textTheme;
-    final courseColor = CourseColor.resolve(context, code: item.courseCode);
+    final motion = context.motion;
+    final courseColor = CourseColor.resolve(
+      context,
+      colorValue: item.courseColorValue,
+      code: item.courseCode,
+    );
+    final isOngoing = ongoingInfo != null;
+    final roomLabel = item.room.trim().isEmpty ? 'Ruang Kelas' : item.room;
+    final formattedTime = item.formattedTimeRange(use24Hour: use24HourFormat);
+
+    final Color? borderColor = isConflicting
+        ? semantic.warning
+        : (isOngoing ? courseColor.accent : null);
 
     return AppCard(
       onTap: onTap,
-      child: Row(
+      variant: isOngoing ? AppCardVariant.tonal : AppCardVariant.filled,
+      backgroundColor: isOngoing
+          ? Color.alphaBlend(
+              courseColor.container.withValues(alpha: 0.45),
+              colorScheme.surfaceContainerLowest,
+            )
+          : null,
+      borderColor: borderColor,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 4,
-            height: 68,
-            decoration: BoxDecoration(
-              color: courseColor.accent,
-              borderRadius: AppRadius.circularPill,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 4,
+                height: isOngoing ? 78 : 66,
+                decoration: BoxDecoration(
+                  color: isConflicting ? semantic.warning : courseColor.accent,
+                  borderRadius: AppRadius.circularPill,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xxs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        CourseChip(
+                          label: item.courseCode,
+                          courseCode: item.courseCode,
+                          colorValue: item.courseColorValue,
+                          icon: CourseVisuals.optionalIconFor(
+                            item.courseIconKey,
+                          ),
+                        ),
+                        StatusBadge(
+                          label: item.sessionType.label,
+                          tone: StatusTone.neutral,
+                        ),
+                        if (isOngoing)
+                          const StatusBadge(
+                            label: 'Berlangsung',
+                            tone: StatusTone.primary,
+                            icon: Icons.play_circle_outline_rounded,
+                          ),
+                        if (isConflicting)
+                          const StatusBadge(
+                            label: 'Bentrok',
+                            tone: StatusTone.warning,
+                            icon: Icons.warning_amber_rounded,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      item.courseName,
+                      style: textTheme.titleMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.xxs,
+                      children: [
+                        _MetaItem(
+                          icon: Icons.schedule_rounded,
+                          text: formattedTime,
+                          tabular: true,
+                        ),
+                        _MetaItem(
+                          icon: Icons.location_on_outlined,
+                          text: roomLabel,
+                        ),
+                        if (item.lecturer.trim().isNotEmpty)
+                          _MetaItem(
+                            icon: Icons.person_outline_rounded,
+                            text: item.lecturer.trim(),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: AppSpacing.xxs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (isOngoing) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
               children: [
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xxs,
-                  children: [
-                    CourseChip(
-                      label: item.courseCode,
-                      courseCode: item.courseCode,
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: AppRadius.circularPill,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        begin: 0,
+                        end: ongoingInfo!.progress,
+                      ),
+                      duration: motion.duration(AppMotion.medium),
+                      curve: motion.curve(AppMotion.emphasized),
+                      builder: (context, value, _) {
+                        return LinearProgressIndicator(
+                          value: value,
+                          minHeight: 6,
+                          backgroundColor: courseColor.container,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            courseColor.accent,
+                          ),
+                        );
+                      },
                     ),
-                    StatusBadge(
-                      label: '${item.sks} SKS',
-                      tone: StatusTone.neutral,
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(width: AppSpacing.sm),
                 Text(
-                  item.courseName,
-                  style: textTheme.titleMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xxs,
-                  children: [
-                    _MetaItem(
-                      icon: Icons.schedule_rounded,
-                      text: item.timeRange,
-                      tabular: true,
+                  'Sisa ${ClassTimelineService.formatDuration(ongoingInfo!.remainingMinutes)}',
+                  style: AppTypography.tabular(
+                    textTheme.labelSmall?.copyWith(
+                      color: courseColor.onContainer,
+                      fontWeight: FontWeight.w700,
                     ),
-                    _MetaItem(
-                      icon: Icons.location_on_outlined,
-                      text: item.room,
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
-          ),
-          if (onTap != null) ...[
-            const SizedBox(width: AppSpacing.xs),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: colorScheme.onSurfaceVariant,
+          ],
+          if (isConflicting && conflictingWith.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xxs + 2,
+              ),
+              decoration: BoxDecoration(
+                color: semantic.warningContainer,
+                borderRadius: AppRadius.circularSm,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 15,
+                    color: semantic.onWarningContainer,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      'Bentrok dengan ${conflictingWith.map((c) => '${c.courseCode} (${c.formattedTimeRange(use24Hour: use24HourFormat)})').join(', ')}',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: semantic.onWarningContainer,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -108,7 +246,9 @@ class _MetaItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final baseStyle = context.textTheme.bodySmall;
+    final baseStyle = context.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
 
     return Row(
       mainAxisSize: MainAxisSize.min,

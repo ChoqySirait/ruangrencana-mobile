@@ -10,6 +10,7 @@ import 'package:ruangrencana/features/courses/data/models/course_item.dart';
 import 'package:ruangrencana/features/courses/data/repositories/course_repository.dart';
 import 'package:ruangrencana/features/schedule/data/models/schedule_item.dart';
 import 'package:ruangrencana/features/schedule/data/repositories/schedule_repository.dart';
+import 'package:ruangrencana/features/schedule/data/services/class_timeline_service.dart';
 import 'package:ruangrencana/features/tasks/data/models/assignment_item.dart';
 import 'package:ruangrencana/features/tasks/data/repositories/task_repository.dart';
 
@@ -44,13 +45,44 @@ class CourseDetailViewModel extends ChangeNotifier {
   GradeScaleRule? _resolvedGradeRule;
   String? _errorMessage;
   bool _isLoading = false;
+  final Set<String> _optimisticDeletedScheduleIds = {};
 
   CourseItem? get course => _course;
-  List<ScheduleItem> get schedules => _schedules;
+  List<ScheduleItem> get schedules => _schedules
+      .where((s) => !_optimisticDeletedScheduleIds.contains(s.id))
+      .toList(growable: false);
   List<AssignmentItem> get assignments => _assignments;
   GradeScaleRule? get resolvedGradeRule => _resolvedGradeRule;
   String? get errorMessage => _errorMessage;
   bool get isLoading => _isLoading;
+
+  /// Label semester akademik tempat mata kuliah ini terdaftar.
+  String? get semesterLabel {
+    final c = _course;
+    if (c == null) return null;
+    return academicRepository.getSemesterById(c.termId)?.fullLabel;
+  }
+
+  /// Himpunan ID jadwal milik mata kuliah ini yang bentrok dengan sesi lain.
+  Set<String> get conflictingScheduleIds {
+    final visible = schedules;
+    final conflicts = <String>{};
+    final checkedDays = <int>{};
+    for (final s in visible) {
+      if (checkedDays.add(s.dayOfWeek)) {
+        final dayAll = scheduleRepository.getSchedulesForDay(s.dayOfWeek);
+        final dayConflicts = ClassTimelineService.findConflictingScheduleIds(
+          dayAll,
+        );
+        for (final item in visible.where((v) => v.dayOfWeek == s.dayOfWeek)) {
+          if (dayConflicts.contains(item.id)) {
+            conflicts.add(item.id);
+          }
+        }
+      }
+    }
+    return conflicts;
+  }
 
   void load() {
     if (_disposed) return;
@@ -243,24 +275,37 @@ class CourseDetailViewModel extends ChangeNotifier {
   }
 
   Future<bool> deleteSchedule(int scheduleId) async {
+    final key = EntityId.fromInt(scheduleId);
+    _optimisticDeletedScheduleIds.add(key);
+    _errorMessage = null;
+    _safeNotify();
     try {
-      _isLoading = true;
-      _safeNotify();
       await scheduleRepository.deleteSchedule(scheduleId);
       await courseRepository.load();
+      _optimisticDeletedScheduleIds.remove(key);
       load();
       return true;
     } catch (e, st) {
+      _optimisticDeletedScheduleIds.remove(key);
       AppLogger.error('CourseDetailViewModel', 'Gagal menghapus jadwal', e, st);
       _errorMessage = ErrorMapper.toUserMessage(
         e,
         fallback: 'Gagal menghapus jadwal kuliah. Silakan coba lagi.',
       );
-      return false;
-    } finally {
-      _isLoading = false;
       _safeNotify();
+      return false;
     }
+  }
+
+  /// Memulihkan sesi jadwal yang baru saja dihapus (aksi Urungkan).
+  Future<bool> restoreSchedule(ScheduleItem schedule) {
+    return addSchedule(
+      weekday: schedule.dayOfWeek,
+      startTime: schedule.startTime,
+      endTime: schedule.endTime,
+      classroom: schedule.room,
+      sessionType: schedule.sessionType,
+    );
   }
 
   // --- Operasi Komponen Penilaian & Skor ---

@@ -136,6 +136,43 @@ class InMemoryCourseRepository implements CourseRepository {
   }
 
   @override
+  Future<int> saveCourseWithSchedules({
+    String? existingCourseId,
+    required int termId,
+    required String code,
+    required String name,
+    required int credits,
+    required String lecturer,
+    int? colorValue,
+    String? iconKey,
+    required List<CourseScheduleDraft> schedules,
+  }) async {
+    if (existingCourseId == null) {
+      return insertCourse(
+        termId: termId,
+        code: code,
+        name: name,
+        credits: credits,
+        lecturer: lecturer,
+        colorValue: colorValue,
+        iconKey: iconKey,
+      );
+    }
+    await updateCourse(
+      id: existingCourseId,
+      code: code,
+      name: name,
+      credits: credits,
+      lecturer: lecturer,
+      termId: termId,
+      colorValue: colorValue,
+      iconKey: iconKey,
+      updateAppearance: true,
+    );
+    return EntityId.parseInt(existingCourseId) ?? 0;
+  }
+
+  @override
   Future<CourseDependentStats> getDependentStats(String id) async =>
       const CourseDependentStats(
         scheduleCount: 0,

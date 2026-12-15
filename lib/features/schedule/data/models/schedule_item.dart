@@ -1,3 +1,5 @@
+import '../../../../core/utils/date_formatter.dart';
+
 const Object _sentinel = Object();
 
 /// Jenis sesi perkuliahan mingguan (kolom `session_type` di `class_schedules`).
@@ -38,6 +40,7 @@ class ScheduleItem {
     this.isActiveTerm = true,
     this.sessionType = ScheduleSessionType.lecture,
     this.courseColorValue,
+    this.courseIconKey,
   });
 
   final String id;
@@ -58,7 +61,20 @@ class ScheduleItem {
   /// Warna identitas mata kuliah hasil join dari tabel `courses`.
   final int? courseColorValue;
 
+  /// Kunci ikon mata kuliah hasil join dari tabel `courses`.
+  final String? courseIconKey;
+
   String get timeRange => '$startTime - $endTime';
+
+  /// Memformat rentang jam sesuai preferensi 24 jam / 12 jam pengguna.
+  String formattedTimeRange({bool use24Hour = true}) {
+    final start = DateFormatter.formatTimeString(
+      startTime,
+      use24Hour: use24Hour,
+    );
+    final end = DateFormatter.formatTimeString(endTime, use24Hour: use24Hour);
+    return '$start – $end';
+  }
 
   ScheduleItem copyWith({
     String? id,
@@ -74,6 +90,7 @@ class ScheduleItem {
     bool? isActiveTerm,
     ScheduleSessionType? sessionType,
     Object? courseColorValue = _sentinel,
+    Object? courseIconKey = _sentinel,
   }) {
     return ScheduleItem(
       id: id ?? this.id,
@@ -91,6 +108,9 @@ class ScheduleItem {
       courseColorValue: identical(courseColorValue, _sentinel)
           ? this.courseColorValue
           : courseColorValue as int?,
+      courseIconKey: identical(courseIconKey, _sentinel)
+          ? this.courseIconKey
+          : courseIconKey as String?,
     );
   }
 }

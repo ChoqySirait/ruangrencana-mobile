@@ -18,6 +18,7 @@ import '../../features/onboarding/presentation/views/onboarding_view.dart';
 import '../../features/profile/presentation/views/profile_view.dart';
 import '../../features/schedule/presentation/views/schedule_view.dart';
 import '../../features/settings/presentation/views/appearance_settings_view.dart';
+import '../../features/settings/presentation/views/schedule_settings_view.dart';
 import '../../features/settings/presentation/views/settings_view.dart';
 import '../../features/settings/presentation/views/task_settings_view.dart';
 import '../../features/tasks/data/models/task_filter_state.dart';
@@ -42,6 +43,7 @@ abstract final class AppRoutes {
   // Pengaturan
   static const String settings = 'settings';
   static const String appearanceSettings = 'appearance-settings';
+  static const String scheduleSettings = 'schedule-settings';
   static const String taskSettings = 'task-settings';
   static const String taskCategories = 'task-categories';
 
@@ -180,6 +182,15 @@ abstract final class AppRouter {
           pageBuilder: (context, state) => buildSharedAxisPage(
             state: state,
             child: const AppearanceSettingsView(),
+          ),
+        ),
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: '/pengaturan/jadwal',
+          name: AppRoutes.scheduleSettings,
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const ScheduleSettingsView(),
           ),
         ),
         GoRoute(

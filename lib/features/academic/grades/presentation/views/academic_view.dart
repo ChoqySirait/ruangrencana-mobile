@@ -9,6 +9,7 @@ import '../../../../../app/theme/app_text_styles.dart';
 import '../../../../../app/theme/app_theme_extensions.dart';
 import '../../../../../core/widgets/app_card.dart';
 import '../../../../../core/widgets/course_color_widgets.dart';
+import '../../../../../core/widgets/course_visuals.dart';
 import '../../../../../core/widgets/empty_state.dart';
 import '../../../../../core/widgets/metric_tile.dart';
 import '../../../../../core/widgets/motion/expandable_section.dart';
@@ -410,6 +411,9 @@ class _CourseGradeCard extends StatelessWidget {
                       label: summary.course.code,
                       courseCode: summary.course.code,
                       colorValue: summary.course.colorValue,
+                      icon: CourseVisuals.optionalIconFor(
+                        summary.course.iconKey,
+                      ),
                     ),
                     StatusBadge(
                       label: calc.isFinalReady ? 'Final' : 'Sementara',
@@ -504,6 +508,8 @@ class _HistoricalSemesterTile extends StatelessWidget {
                           CourseChip(
                             label: course.courseCode,
                             courseCode: course.courseCode,
+                            colorValue: course.colorValue,
+                            icon: CourseVisuals.optionalIconFor(course.iconKey),
                             showDot: false,
                           ),
                           const SizedBox(width: AppSpacing.xs),

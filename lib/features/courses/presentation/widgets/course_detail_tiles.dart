@@ -3,6 +3,7 @@ import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
 import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
 import 'package:ruangrencana/core/utils/date_formatter.dart';
+import 'package:ruangrencana/core/widgets/status_badge.dart';
 import 'package:ruangrencana/features/courses/data/models/course_item.dart';
 import 'package:ruangrencana/features/schedule/data/models/schedule_item.dart';
 
@@ -34,30 +35,50 @@ class CourseScheduleTile extends StatelessWidget {
     required this.schedule,
     required this.onEdit,
     required this.onDelete,
+    this.use24HourFormat = true,
+    this.isConflicting = false,
     super.key,
   });
 
   final ScheduleItem schedule;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final bool use24HourFormat;
+  final bool isConflicting;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
+    final timeRange = schedule.formattedTimeRange(use24Hour: use24HourFormat);
 
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: colorScheme.primaryContainer,
+        backgroundColor: isConflicting
+            ? semantic.warningContainer
+            : colorScheme.primaryContainer,
         child: Icon(
-          Icons.access_time_rounded,
-          color: colorScheme.onPrimaryContainer,
+          isConflicting
+              ? Icons.warning_amber_rounded
+              : Icons.access_time_rounded,
+          color: isConflicting
+              ? semantic.onWarningContainer
+              : colorScheme.onPrimaryContainer,
         ),
       ),
-      title: Text(
-        '${DateFormatter.fullDayName(schedule.dayOfWeek)}, ${schedule.timeRange}',
-        style: AppTypography.tabular(textTheme.titleSmall),
+      title: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '${DateFormatter.fullDayName(schedule.dayOfWeek)}, $timeRange',
+            style: AppTypography.tabular(textTheme.titleSmall),
+          ),
+          if (isConflicting)
+            const StatusBadge(label: 'Bentrok', tone: StatusTone.warning),
+        ],
       ),
       subtitle: Text(
         '${schedule.room.isNotEmpty ? schedule.room : 'Ruang Kelas'} • ${schedule.sessionType.label}',

@@ -6,6 +6,7 @@ import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/core/utils/date_formatter.dart';
 import 'package:ruangrencana/core/utils/entity_id.dart';
 import 'package:ruangrencana/features/courses/data/models/course_item.dart';
+import 'package:ruangrencana/features/schedule/data/services/class_timeline_service.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'assessment_component_repository.dart';
@@ -68,6 +69,20 @@ abstract class CourseRepository implements AssessmentComponentRepository {
     int? colorValue,
     String? iconKey,
     bool updateAppearance = false,
+  });
+
+  /// Menyimpan (tambah/ubah) mata kuliah sekaligus menyinkronkan seluruh sesi
+  /// jadwal mingguannya secara atomik dalam satu transaksi basis data.
+  Future<int> saveCourseWithSchedules({
+    String? existingCourseId,
+    required int termId,
+    required String code,
+    required String name,
+    required int credits,
+    required String lecturer,
+    int? colorValue,
+    String? iconKey,
+    required List<CourseScheduleDraft> schedules,
   });
 
   Future<CourseDependentStats> getDependentStats(String id);
@@ -370,6 +385,179 @@ class SqliteCourseRepository implements CourseRepository {
 
     await load();
     eventBus?.emit(const CoursesChanged());
+  }
+
+  @override
+  Future<int> saveCourseWithSchedules({
+    String? existingCourseId,
+    required int termId,
+    required String code,
+    required String name,
+    required int credits,
+    required String lecturer,
+    int? colorValue,
+    String? iconKey,
+    required List<CourseScheduleDraft> schedules,
+  }) async {
+    validateCourseInput(code: code, name: name, credits: credits);
+    for (final s in schedules) {
+      if (s.weekday < 1 || s.weekday > 7) {
+        throw const AppFailure(
+          'Hari perkuliahan tidak valid (harus 1 sampai 7).',
+          code: 'INVALID_WEEKDAY',
+        );
+      }
+      final sMin = ClassTimelineService.parseTimeToMinutes(s.startTime);
+      final eMin = ClassTimelineService.parseTimeToMinutes(s.endTime);
+      if (sMin >= eMin) {
+        throw const AppFailure(
+          'Jam selesai perkuliahan harus lebih lambat dari jam mulai.',
+          code: 'INVALID_TIME_RANGE',
+        );
+      }
+    }
+
+    final db = await appDatabase.database;
+    final now = clock.now().toUtc().toIso8601String();
+    final trimmedCode = code.trim();
+
+    final savedCourseId = await db.transaction<int>((txn) async {
+      final termCheck = await txn.query(
+        DatabaseSchema.tableAcademicTerms,
+        where: 'id = ?',
+        whereArgs: [termId],
+        limit: 1,
+      );
+      if (termCheck.isEmpty) {
+        throw const AppFailure(
+          'Semester akademik tidak valid atau tidak ditemukan.',
+          code: 'INVALID_TERM',
+        );
+      }
+
+      late final int courseIntId;
+      if (existingCourseId == null) {
+        final dup = await txn.query(
+          DatabaseSchema.tableCourses,
+          where: 'academic_term_id = ? AND LOWER(course_code) = LOWER(?)',
+          whereArgs: [termId, trimmedCode],
+          limit: 1,
+        );
+        if (dup.isNotEmpty) {
+          throw AppFailure(
+            'Kode mata kuliah "$trimmedCode" sudah terdaftar pada semester ini.',
+            code: 'DUPLICATE_COURSE_CODE',
+          );
+        }
+        courseIntId = await txn.insert(DatabaseSchema.tableCourses, {
+          'academic_term_id': termId,
+          'course_code': trimmedCode,
+          'course_name': name.trim(),
+          'credits': credits,
+          'lecturer_name': lecturer.trim(),
+          'color_value': colorValue,
+          'icon_key': iconKey,
+          'created_at': now,
+          'updated_at': now,
+        });
+      } else {
+        courseIntId = EntityId.requireInt(
+          existingCourseId,
+          code: 'COURSE_NOT_FOUND',
+          message: 'Mata kuliah tidak ditemukan.',
+        );
+        final dup = await txn.query(
+          DatabaseSchema.tableCourses,
+          where: 'academic_term_id = ? AND LOWER(course_code) = LOWER(?) AND id != ?',
+          whereArgs: [termId, trimmedCode, courseIntId],
+          limit: 1,
+        );
+        if (dup.isNotEmpty) {
+          throw AppFailure(
+            'Kode mata kuliah "$trimmedCode" sudah terdaftar pada semester ini.',
+            code: 'DUPLICATE_COURSE_CODE',
+          );
+        }
+        await txn.update(
+          DatabaseSchema.tableCourses,
+          {
+            'academic_term_id': termId,
+            'course_code': trimmedCode,
+            'course_name': name.trim(),
+            'credits': credits,
+            'lecturer_name': lecturer.trim(),
+            'color_value': colorValue,
+            'icon_key': iconKey,
+            'updated_at': now,
+          },
+          where: 'id = ?',
+          whereArgs: [courseIntId],
+        );
+      }
+
+      // Sinkronisasi sesi jadwal mingguan dalam transaksi yang sama
+      final existingRows = await txn.query(
+        DatabaseSchema.tableClassSchedules,
+        columns: ['id'],
+        where: 'course_id = ?',
+        whereArgs: [courseIntId],
+      );
+      final existingIds = existingRows.map((r) => r['id'] as int).toSet();
+      final keptIds = <int>{};
+
+      for (final draft in schedules) {
+        final roomText = draft.room.trim().isEmpty
+            ? 'Ruang Kelas'
+            : draft.room.trim();
+        final existingId = draft.existingScheduleId;
+        if (existingId != null && existingIds.contains(existingId)) {
+          keptIds.add(existingId);
+          await txn.update(
+            DatabaseSchema.tableClassSchedules,
+            {
+              'weekday': draft.weekday,
+              'start_time': draft.startTime.trim(),
+              'end_time': draft.endTime.trim(),
+              'classroom': roomText,
+              'session_type': draft.sessionType.dbValue,
+              'updated_at': now,
+            },
+            where: 'id = ?',
+            whereArgs: [existingId],
+          );
+        } else {
+          final insertedId = await txn.insert(
+            DatabaseSchema.tableClassSchedules,
+            {
+              'course_id': courseIntId,
+              'weekday': draft.weekday,
+              'start_time': draft.startTime.trim(),
+              'end_time': draft.endTime.trim(),
+              'classroom': roomText,
+              'session_type': draft.sessionType.dbValue,
+              'created_at': now,
+              'updated_at': now,
+            },
+          );
+          keptIds.add(insertedId);
+        }
+      }
+
+      for (final oldId in existingIds.difference(keptIds)) {
+        await txn.delete(
+          DatabaseSchema.tableClassSchedules,
+          where: 'id = ?',
+          whereArgs: [oldId],
+        );
+      }
+
+      return courseIntId;
+    });
+
+    await load();
+    eventBus?.emit(const CoursesChanged());
+    eventBus?.emit(const SchedulesChanged());
+    return savedCourseId;
   }
 
   @override

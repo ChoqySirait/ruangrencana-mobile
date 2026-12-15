@@ -1,45 +1,106 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:ruangrencana/app/router/app_router.dart';
-import 'package:ruangrencana/app/theme/app_spacing.dart';
-import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
-import 'package:ruangrencana/core/widgets/app_bottom_sheet.dart';
-import 'package:ruangrencana/core/widgets/app_card.dart';
-import 'package:ruangrencana/core/widgets/app_snackbar.dart';
-import 'package:ruangrencana/core/widgets/course_color_widgets.dart';
-import 'package:ruangrencana/core/widgets/empty_state.dart';
-import 'package:ruangrencana/core/widgets/motion/fade_slide_in.dart';
-import 'package:ruangrencana/core/widgets/status_badge.dart';
-import 'package:ruangrencana/features/courses/data/models/course_item.dart';
-import 'package:ruangrencana/features/courses/presentation/view_models/courses_view_model.dart';
 
-/// Layar Daftar Mata Kuliah dengan filter berbasis semester dan status arsip.
+import '../../../../app/router/app_router.dart';
+import '../../../../app/theme/app_spacing.dart';
+import '../../../../app/theme/app_theme_extensions.dart';
+import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/motion/app_haptics.dart';
+import '../../../../core/widgets/motion/expandable_section.dart';
+import '../../../../core/widgets/motion/fade_slide_in.dart';
+import '../../../../core/widgets/status_badge.dart';
+import '../../data/models/course_item.dart';
+import '../view_models/courses_view_model.dart';
+import '../widgets/course_list_card.dart';
+
+/// Layar Daftar Mata Kuliah 2.0:
+/// kartu berwarna/ikon dengan nilai sementara & jumlah tugas aktif, pengurutan
+/// Nama/Kode/SKS, serta seksi arsip terpisah yang dapat diciutkan.
 class CoursesView extends StatelessWidget {
   const CoursesView({super.key});
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    CoursesViewModel vm,
+    CourseItem course,
+  ) async {
+    final confirm = await showConfirmSheet(
+      context: context,
+      title: 'Hapus Mata Kuliah?',
+      message:
+          'Apakah Anda yakin ingin menghapus "${course.name}"? '
+          'Jadwal dan komponen penilaian terkait akan dihapus, sedangkan tugas terkait tetap disimpan sebagai tugas pribadi.',
+      confirmLabel: 'Hapus Mata Kuliah',
+    );
+
+    if (!confirm || !context.mounted) return;
+    final success = await vm.deleteCourse(course.id, force: true);
+    if (!context.mounted) return;
+    if (success) {
+      AppSnackbar.show(
+        context,
+        'Mata kuliah "${course.name}" berhasil dihapus.',
+      );
+    } else if (vm.errorMessage != null) {
+      AppSnackbar.show(context, vm.errorMessage!, isError: true);
+    }
+  }
+
+  Future<void> _handleArchive(
+    BuildContext context,
+    CoursesViewModel vm,
+    CourseItem course,
+  ) async {
+    AppHaptics.selection();
+    final ok = await vm.archiveCourse(course.id);
+    if (!context.mounted) return;
+    if (ok) {
+      AppSnackbar.show(
+        context,
+        '"${course.name}" diarsipkan.',
+        undoLabel: 'Urungkan',
+        onUndo: () => vm.unarchiveCourse(course.id),
+      );
+    } else if (vm.errorMessage != null) {
+      AppSnackbar.show(context, vm.errorMessage!, isError: true);
+    }
+  }
+
+  Future<void> _handleUnarchive(
+    BuildContext context,
+    CoursesViewModel vm,
+    CourseItem course,
+  ) async {
+    AppHaptics.selection();
+    final ok = await vm.unarchiveCourse(course.id);
+    if (!context.mounted) return;
+    if (ok) {
+      AppSnackbar.show(
+        context,
+        'Arsip "${course.name}" dibuka kembali.',
+        undoLabel: 'Urungkan',
+        onUndo: () => vm.archiveCourse(course.id),
+      );
+    } else if (vm.errorMessage != null) {
+      AppSnackbar.show(context, vm.errorMessage!, isError: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CoursesViewModel>();
     final semesters = vm.availableSemesters;
     final selectedTerm = vm.currentSelectedSemester;
-    final colorScheme = context.colorScheme;
-    final textTheme = context.textTheme;
+    final activeList = vm.activeCourses;
+    final archivedList = vm.archivedCourses;
+    final hasAnyCourse = activeList.isNotEmpty || archivedList.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daftar Mata Kuliah'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.archive_outlined),
-            tooltip: vm.showArchived
-                ? 'Tampilkan Mata Kuliah Aktif'
-                : 'Tampilkan Arsip',
-            color: vm.showArchived ? colorScheme.primary : null,
-            onPressed: vm.toggleShowArchived,
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Daftar Mata Kuliah')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.pushNamed(AppRoutes.addCourse),
         icon: const Icon(Icons.add_rounded),
@@ -47,39 +108,36 @@ class CoursesView extends StatelessWidget {
       ),
       body: Column(
         children: [
-          // Bar Pemilih Semester & Pencarian
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.pageHorizontal,
               vertical: AppSpacing.xs,
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: selectedTerm?.id,
-                        decoration: const InputDecoration(
-                          labelText: 'Semester',
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
+                DropdownButtonFormField<int>(
+                  initialValue: selectedTerm?.id,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Semester',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                  ),
+                  items: semesters
+                      .map(
+                        (term) => DropdownMenuItem<int>(
+                          value: term.id,
+                          child: Text(
+                            '${term.fullLabel}${term.isActive ? ' (Aktif)' : ''}',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        items: semesters.map((term) {
-                          return DropdownMenuItem<int>(
-                            value: term.id,
-                            child: Text(
-                              '${term.fullLabel}${term.isActive ? ' (Aktif)' : ''}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (val) => vm.selectSemester(val),
-                      ),
-                    ),
-                  ],
+                      )
+                      .toList(),
+                  onChanged: vm.selectSemester,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 TextField(
@@ -94,117 +152,137 @@ class CoursesView extends StatelessWidget {
                   ),
                   onChanged: vm.setSearchQuery,
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Urutkan:',
+                      style: context.textTheme.labelMedium?.copyWith(
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    ...CourseSortOption.values.map(
+                      (option) => ChoiceChip(
+                        label: Text(option.label),
+                        selected: vm.sortOption == option,
+                        showCheckmark: false,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onSelected: (_) {
+                          AppHaptics.selection();
+                          vm.setSortOption(option);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
 
-          if (vm.showArchived)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageHorizontal,
-                vertical: AppSpacing.xs,
-              ),
-              color: colorScheme.surfaceContainer,
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.archive_outlined,
-                    size: 16,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      'Menampilkan mata kuliah yang diarsipkan',
-                      style: textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
           Expanded(
             child: vm.isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : vm.courses.isEmpty
+                : !hasAnyCourse
                 ? Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: EmptyState(
                         icon: Icons.school_outlined,
-                        title: vm.showArchived
-                            ? 'Tidak ada mata kuliah diarsipkan'
+                        title: vm.searchQuery.isNotEmpty
+                            ? 'Tidak ada mata kuliah yang cocok'
                             : 'Belum ada mata kuliah pada semester ini',
-                        description: vm.showArchived
-                            ? 'Mata kuliah yang Anda arsipkan akan muncul di sini.'
-                            : 'Tambahkan mata kuliah untuk mulai menyusun jadwal dan bobot penilaian.',
-                        actionLabel: vm.showArchived
+                        description: vm.searchQuery.isNotEmpty
+                            ? 'Coba kata kunci lain atau hapus pencarian untuk melihat semua mata kuliah.'
+                            : 'Tambahkan mata kuliah untuk mulai menyusun jadwal, tugas, dan bobot penilaian.',
+                        actionLabel: vm.searchQuery.isNotEmpty
                             ? null
                             : 'Tambah Mata Kuliah',
                         actionIcon: Icons.add_rounded,
-                        onAction: vm.showArchived
+                        onAction: vm.searchQuery.isNotEmpty
                             ? null
                             : () => context.pushNamed(AppRoutes.addCourse),
                       ),
                     ),
                   )
                 : RefreshIndicator(
-                    onRefresh: () async => vm.loadCourses(),
-                    child: ListView.builder(
+                    onRefresh: vm.loadCourses,
+                    child: ListView(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.pageHorizontal,
                         AppSpacing.xs,
                         AppSpacing.pageHorizontal,
-                        88,
+                        92,
                       ),
-                      itemCount: vm.courses.length,
-                      itemBuilder: (context, index) {
-                        final course = vm.courses[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: FadeSlideIn(
-                            staggerIndex: index,
-                            child: _CourseItemCard(
-                              course: course,
-                              isArchived: vm.showArchived,
-                              onTap: () => context.pushNamed(
-                                AppRoutes.courseDetail,
-                                pathParameters: {'courseId': course.id},
+                      children: [
+                        if (activeList.isEmpty && archivedList.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.md,
+                            ),
+                            child: AppCard(
+                              variant: AppCardVariant.tonal,
+                              child: Text(
+                                'Semua mata kuliah pada tampilan ini sedang diarsipkan.',
+                                style: context.textTheme.bodySmall,
                               ),
-                              onEdit: () => context.pushNamed(
-                                AppRoutes.editCourse,
-                                pathParameters: {'courseId': course.id},
-                              ),
-                              onArchive: () => vm.archiveCourse(course.id),
-                              onUnarchive: () => vm.unarchiveCourse(course.id),
-                              onDelete: () async {
-                                final confirm = await showConfirmSheet(
-                                  context: context,
-                                  title: 'Hapus Mata Kuliah?',
-                                  message:
-                                      'Apakah Anda yakin ingin menghapus "${course.name}"? '
-                                      'Jadwal dan komponen penilaian terkait akan dihapus.',
-                                  confirmLabel: 'Hapus Mata Kuliah',
-                                );
-
-                                if (confirm && context.mounted) {
-                                  final success = await vm.deleteCourse(
-                                    course.id,
-                                    force: true,
-                                  );
-                                  if (context.mounted && success) {
-                                    AppSnackbar.show(
-                                      context,
-                                      'Mata kuliah "${course.name}" berhasil dihapus.',
-                                    );
-                                  }
-                                }
-                              },
                             ),
                           ),
-                        );
-                      },
+                        ...activeList.indexed.map((entry) {
+                          final course = entry.$2;
+                          return Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
+                            child: FadeSlideIn(
+                              staggerIndex: entry.$1,
+                              child: _buildCard(context, vm, course),
+                            ),
+                          );
+                        }),
+                        if (archivedList.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          AppCard(
+                            variant: AppCardVariant.tonal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                              vertical: AppSpacing.xxs,
+                            ),
+                            child: ExpandableSection(
+                              title: 'Diarsipkan',
+                              subtitle:
+                                  '${archivedList.length} mata kuliah nonaktif',
+                              trailingBadge: StatusBadge(
+                                label: '${archivedList.length}',
+                                tone: StatusTone.neutral,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.xs,
+                                ),
+                                child: Column(
+                                  children: archivedList
+                                      .map(
+                                        (course) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: AppSpacing.xs,
+                                          ),
+                                          child: _buildCard(
+                                            context,
+                                            vm,
+                                            course,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
           ),
@@ -212,174 +290,27 @@ class CoursesView extends StatelessWidget {
       ),
     );
   }
-}
 
-class _CourseItemCard extends StatelessWidget {
-  const _CourseItemCard({
-    required this.course,
-    required this.isArchived,
-    required this.onTap,
-    required this.onEdit,
-    required this.onArchive,
-    required this.onUnarchive,
-    required this.onDelete,
-  });
-
-  final CourseItem course;
-  final bool isArchived;
-  final VoidCallback onTap;
-  final VoidCallback onEdit;
-  final VoidCallback onArchive;
-  final VoidCallback onUnarchive;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final calc = course.gradeCalculation;
-    final colorScheme = context.colorScheme;
-    final semantic = context.semanticColors;
-    final textTheme = context.textTheme;
-    final isReducedMotion = context.motion.isReduced;
-
-    Widget codeChip = CourseChip(
-      label: course.code,
-      courseCode: course.code,
-      colorValue: course.colorValue,
-    );
-    if (!isReducedMotion) {
-      codeChip = Hero(
-        tag: 'course-chip-${course.id}',
-        child: Material(type: MaterialType.transparency, child: codeChip),
-      );
-    }
-
-    return AppCard(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xxs,
-                  children: [
-                    codeChip,
-                    StatusBadge(
-                      label: '${course.sks} SKS',
-                      tone: StatusTone.neutral,
-                    ),
-                    if (isArchived)
-                      const StatusBadge(
-                        label: 'Diarsipkan',
-                        tone: StatusTone.warning,
-                      )
-                    else
-                      StatusBadge(
-                        label: calc.isFinalReady ? 'Final' : 'Sementara',
-                        tone: calc.isFinalReady
-                            ? StatusTone.success
-                            : StatusTone.neutral,
-                      ),
-                  ],
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Opsi mata kuliah',
-                onSelected: (val) {
-                  switch (val) {
-                    case 'edit':
-                      onEdit();
-                      break;
-                    case 'archive':
-                      onArchive();
-                      break;
-                    case 'unarchive':
-                      onUnarchive();
-                      break;
-                    case 'delete':
-                      onDelete();
-                      break;
-                  }
-                },
-                itemBuilder: (ctx) => [
-                  const PopupMenuItem(
-                    value: 'edit',
-                    child: Row(
-                      children: [
-                        Icon(Icons.edit_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Text('Edit'),
-                      ],
-                    ),
-                  ),
-                  if (!isArchived)
-                    const PopupMenuItem(
-                      value: 'archive',
-                      child: Row(
-                        children: [
-                          Icon(Icons.archive_outlined, size: 18),
-                          SizedBox(width: 8),
-                          Text('Arsipkan'),
-                        ],
-                      ),
-                    )
-                  else
-                    const PopupMenuItem(
-                      value: 'unarchive',
-                      child: Row(
-                        children: [
-                          Icon(Icons.unarchive_outlined, size: 18),
-                          SizedBox(width: 8),
-                          Text('Buka Arsip'),
-                        ],
-                      ),
-                    ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: semantic.danger,
-                        ),
-                        const SizedBox(width: 8),
-                        Text('Hapus', style: TextStyle(color: semantic.danger)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(course.name, style: textTheme.titleMedium),
-          if (course.lecturer.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(course.lecturer, style: textTheme.bodySmall),
-          ],
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Icon(
-                Icons.schedule_rounded,
-                size: 14,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xxs),
-              Expanded(
-                child: Text(
-                  course.scheduleLabel,
-                  style: textTheme.bodySmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ],
+  Widget _buildCard(
+    BuildContext context,
+    CoursesViewModel vm,
+    CourseItem course,
+  ) {
+    return CourseListCard(
+      course: course,
+      activeTaskCount: vm.activeTaskCountFor(course.id),
+      letterGrade: vm.letterGradeFor(course),
+      onTap: () => context.pushNamed(
+        AppRoutes.courseDetail,
+        pathParameters: {'courseId': course.id},
       ),
+      onEdit: () => context.pushNamed(
+        AppRoutes.editCourse,
+        pathParameters: {'courseId': course.id},
+      ),
+      onArchive: () => _handleArchive(context, vm, course),
+      onUnarchive: () => _handleUnarchive(context, vm, course),
+      onDelete: () => _confirmDelete(context, vm, course),
     );
   }
 }
