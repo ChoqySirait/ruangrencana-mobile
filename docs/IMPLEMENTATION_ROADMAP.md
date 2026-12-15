@@ -18,38 +18,58 @@ Peta jalan ini membagi pengembangan **RuangRencana** menjadi tahapan terukur aga
 
 ---
 
-## Tahap 1 — Persistensi Lokal SQLite (`sqflite`) & Manajemen Semester/Mata Kuliah
+## Tahap 1 — Persistensi Lokal SQLite (`sqflite`) & Integrasi Repositori (Selesai)
 
-**Tujuan**: Mengganti seluruh `InMemory*Repository` menjadi penyimpanan lokal permanen di perangkat Android.
+**Tujuan**: Mengganti implementasi *in-memory* menjadi penyimpanan lokal relasional permanen di perangkat Android.
 
-- Menambahkan `sqflite` dan `path` pada `pubspec.yaml`.
-- Membuat `AppDatabase` (manajemen skema, versi, dan migrasi) berdasarkan [docs/DATA_MODEL.md](DATA_MODEL.md).
-- Implementasi CRUD penuh untuk **Profil Mahasiswa**, **Semester** (pindah semester aktif & arsip semester selesai), **Mata Kuliah**, dan **Slot Jadwal**.
-- Pengujian unit untuk DAO/Repository SQLite.
-
----
-
-## Tahap 2 — Manajemen Tugas Lengkap & Sinkronisasi Beranda
-
-**Tujuan**: Menyempurnakan pengelolaan tugas dan indikator prioritas.
-
-- Persistensi CRUD Tugas (tambah, ubah, hapus, tandai selesai, pencarian, dan penyortiran berdasarkan tenggat/prioritas).
-- Pengelolaan filter cerdas dan pengelompokan tugas per mata kuliah.
-- Validasi formulir tanggal & jam tenggat yang lebih lengkap.
+- [x] Menambahkan dependensi produksi `sqflite`, `path`, dan pengujian `sqflite_common_ffi`.
+- [x] Merancang dan menguji Skema Database SQLite Versi 1 (10 tabel ternormalisasi, konstrain foreign key, dan 13 indeks query).
+- [x] Mengembangkan infrastruktur migrasi skema (`DatabaseMigrationManager`) dan transaksi atomik.
+- [x] Mengimplementasikan strategi seeding data demonstrasi idempotent (`DatabaseSeeder`).
+- [x] Mengonversi repositori `ProfileRepository`, `CourseRepository`, `ScheduleRepository`, `TaskRepository`, dan `AcademicRepository` ke implementasi SQLite (`Sqlite*Repository`).
+- [x] Mengintegrasikan persistensi penuh pada alur aplikasi (CRUD Profil, Mata Kuliah, Jadwal Kuliah, Tugas, dan Skala Nilai).
+- [x] Menjaga isolasi simulasi nilai agar tidak memodifikasi data riwayat asli.
+- [x] Pengujian unit & integrasi persistensi siklus hidup (reopening DB antar-sesi).
 
 ---
 
-## Tahap 3 — Konfigurasi Komponen Penilaian & Skala Nilai Kampus
+## Tahap 1.1 — Audit Basis Data & Penyempurnaan Integritas Data (Selesai)
 
-**Tujuan**: Mengimplementasikan secara penuh seluruh aturan bisnis pada [docs/ACADEMIC_CALCULATION_RULES.md](ACADEMIC_CALCULATION_RULES.md).
+**Tujuan**: Menjamin otoritas data akademik relasional murni, konsistensi data demo fiktif, validasi skala nilai, perlindungan riwayat rekaman, dan konsistensi zona waktu.
 
-- Editor komponen penilaian per mata kuliah (tambah/ubah/hapus komponen, bobot persen, status wajib, input skor, validasi total bobot = 100%).
-- Editor skala konversi nilai kampus (tambah/ubah/hapus rentang skor, huruf, bobot mutu, serta validasi anti-overlap).
-- Kebijakan eksplisit penanganan mata kuliah mengulang (*retake*) untuk perhitungan IPK.
+- [x] Mengalihkan sumber riwayat semester lampau sepenuhnya ke tabel `academic_terms` dan `courses` (menghapus duplikasi riwayat di `app_preferences`).
+- [x] Menstandarkan data demonstrasi awal yang fiktif, konsisten, dan aman (`Mahasiswa Demo`, `DEMO-001`, `S1 Sistem Informasi`, `Universitas Contoh`).
+- [x] Menerapkan mekanisme perlindungan terhadap penghapusan mata kuliah (`getDependentStats`, blokir penghapusan mata kuliah berpenilaian tanpa `force: true`, dan rekomendasi utama pengarsipan).
+- [x] Memperkuat validasi skala penilaian (`validateGradingScale`: anti-overlap, deteksi celah cakupan nilai, dukungan nilai 100.0 dan 0.0, dan pembulatan desimal ambang).
+- [x] Memastikan konsistensi zona waktu (penyimpanan UTC mutlak di basis data dan konversi waktu lokal di lapisan tampilan).
+- [x] Memperluas pengujian unit dan integrasi untuk memvalidasi seluruh perbaikan integritas data.
 
 ---
 
-## Tahap 4 — Simulasi Nilai Lanjutan & Pengingat Lokal
+## Tahap 2 — Manajemen Semester, Mata Kuliah, Jadwal & Komponen Penilaian (Selesai)
+
+**Tujuan**: Mengimplementasikan manajemen siklus perkuliahan aktif, penjadwalan mingguan, dan pencatatan komponen penilaian berbasis SQLite.
+
+- [x] Manajemen Semester: Tambah, ubah, aktifkan/nonaktifkan semester dengan validasi tanggal dan proteksi nomor semester unik.
+- [x] Manajemen Mata Kuliah: CRUD mata kuliah dengan atribut kode, nama, SKS, dosen, ruang, warna identitas, dan status aktif.
+- [x] Penjadwalan Perkuliahan: Manajemen sesi perkuliahan mingguan (hari, jam mulai, jam selesai) dengan deteksi bentrok jadwal.
+- [x] Komponen Penilaian Fleksibel: Manajemen komponen evaluasi per mata kuliah (bobot persen, status wajib, dan input skor 0.0 - 100.0 dengan penolakan silent clamping).
+
+---
+
+## Tahap 3 — Konfigurasi Skala Nilai Kampus, Performa Akademik & Simulator IPK (Selesai)
+
+**Tujuan**: Mengimplementasikan kustomisasi skala penilaian perguruan tinggi, ringkasan capaian akademik dinamis, dan simulator target IPK/IPS terisolasi.
+
+- [x] Manajemen Skala Nilai Kampus: CRUD skala penilaian dengan preset standar (Standar 4.0 A-E, Skala Plus/Minus A-E, dan Skala Angka Ketat).
+- [x] Validasi Skala Presisi: Validasi anti-overlap, deteksi celah cakupan nilai (0.0 - 100.0), proteksi skala default (`CANNOT_DELETE_DEFAULT`), dan proteksi skala yang sedang digunakan semester (`SCALE_IN_USE`).
+- [x] Performa Akademik Relasional: Kalkulasi dinamis IPS Resmi (hanya mata kuliah berstatus final 100% bobot), IPS Sementara, IPK Kumulatif multi-semester, SKS Lulus efektif (pengecualian nilai E/0.00), dan total SKS Terdaftar.
+- [x] Riwayat Semester Terekspansi: Kartu riwayat semester dengan daftar rincian mata kuliah, huruf mutu, nilai akhir, dan SKS yang dapat diciutkan/dibuka (*collapsible*).
+- [x] Simulator Target IPK/IPS: Fitur target solver dinamis untuk merekomendasikan nilai yang harus dicapai, kalkulasi selisih delta, preset cepat, dan jaminan isolasi penuh dari database SQLite.
+
+---
+
+## Tahap 4 — Manajemen Tugas Lengkap, Pengingat Lokal & Sinkronisasi Beranda
 
 **Tujuan**: Memperkaya perencanaan target akademik dan pengingat tepat waktu.
 

@@ -199,40 +199,33 @@ void main() {
       },
     );
 
-    test(
-      'Database baru menampilkan identitas demo netral yang konsisten',
-      () async {
-        final appDb = AppDatabase(databaseFactory: databaseFactoryFfi);
-        final db = await appDb.open(customPath: dbFilePath);
+    test('Database baru menampilkan identitas demo netral yang konsisten', () async {
+      final appDb = AppDatabase(databaseFactory: databaseFactoryFfi);
+      final db = await appDb.open(customPath: dbFilePath);
 
-        // Sebelum seed (fallback cadangan)
-        final profileRepoBeforeSeed = SqliteProfileRepository(
-          appDatabase: appDb,
-        );
-        await profileRepoBeforeSeed.load();
-        final fallback = profileRepoBeforeSeed.getProfile();
-        expect(fallback.fullName, 'Mahasiswa Demo');
-        expect(fallback.studentId, 'DEMO-001');
-        expect(fallback.studyProgram, 'S1 Sistem Informasi');
-        expect(fallback.university, 'Universitas Contoh');
-        expect(fallback.email, 'mahasiswa.demo@contoh-kampus.ac.id');
+      // Sebelum seed (fallback cadangan)
+      final profileRepoBeforeSeed = SqliteProfileRepository(appDatabase: appDb);
+      await profileRepoBeforeSeed.load();
+      final fallback = profileRepoBeforeSeed.getProfile();
+      expect(fallback.fullName, 'Mahasiswa Demo');
+      expect(fallback.studentId, 'DEMO-001');
+      expect(fallback.studyProgram, 'S1 Sistem Informasi');
+      expect(fallback.university, 'Universitas Contoh');
+      expect(fallback.email, 'mahasiswa.demo@contoh-kampus.ac.id');
 
-        // Setelah seed database baru
-        await DatabaseSeeder.seedIfNeeded(db);
-        final profileRepoAfterSeed = SqliteProfileRepository(
-          appDatabase: appDb,
-        );
-        await profileRepoAfterSeed.load();
-        final seeded = profileRepoAfterSeed.getProfile();
-        expect(seeded.fullName, 'Mahasiswa Demo');
-        expect(seeded.studentId, 'DEMO-001');
-        expect(seeded.studyProgram, 'S1 Sistem Informasi');
-        expect(seeded.university, 'Universitas Contoh');
-        expect(seeded.email, 'mahasiswa.demo@contoh-kampus.ac.id');
+      // Setelah seed database baru
+      await DatabaseSeeder.seedIfNeeded(db);
+      final profileRepoAfterSeed = SqliteProfileRepository(appDatabase: appDb);
+      await profileRepoAfterSeed.load();
+      final seeded = profileRepoAfterSeed.getProfile();
+      expect(seeded.fullName, 'Mahasiswa Demo');
+      expect(seeded.studentId, 'DEMO-001');
+      expect(seeded.studyProgram, 'S1 Sistem Informasi');
+      expect(seeded.university, 'Universitas Contoh');
+      expect(seeded.email, 'mahasiswa.demo@contoh-kampus.ac.id');
 
-        await appDb.close();
-      },
-    );
+      await appDb.close();
+    });
 
     test('Persistensi Mata Kuliah, Jadwal, Komponen Nilai & Skor', () async {
       final appDb1 = AppDatabase(databaseFactory: databaseFactoryFfi);

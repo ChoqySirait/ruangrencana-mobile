@@ -9,6 +9,7 @@ class DashboardSummary {
     required this.provisionalIps,
     required this.cumulativeIpk,
     required this.activeSks,
+    required this.activeCourseCount,
     required this.todayDayOfWeek,
     required this.todaySchedules,
     required this.upcomingAssignments,
@@ -20,6 +21,7 @@ class DashboardSummary {
   final double provisionalIps;
   final double cumulativeIpk;
   final int activeSks;
+  final int activeCourseCount;
   final int todayDayOfWeek;
   final List<ScheduleItem> todaySchedules;
   final List<AssignmentItem> upcomingAssignments;

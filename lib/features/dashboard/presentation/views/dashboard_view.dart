@@ -89,33 +89,26 @@ class DashboardView extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
 
             // Ringkasan IPS, IPK, dan SKS aktif
-            Row(
+            _ResponsiveWrapGrid(
+              spacing: AppSpacing.sm,
               children: [
-                Expanded(
-                  child: MetricSummaryCard(
-                    label: 'IPS Sementara',
-                    value: summary.provisionalIps.toStringAsFixed(2),
-                    subtitle: 'Semester aktif',
-                    accentColor: AppColors.primaryNavy,
-                  ),
+                MetricSummaryCard(
+                  label: 'IPS Sementara',
+                  value: summary.provisionalIps.toStringAsFixed(2),
+                  subtitle: 'Semester aktif',
+                  accentColor: AppColors.primaryNavy,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: MetricSummaryCard(
-                    label: 'IPK Kumulatif',
-                    value: summary.cumulativeIpk.toStringAsFixed(2),
-                    subtitle: 'Semester selesai',
-                    accentColor: AppColors.secondaryTeal,
-                  ),
+                MetricSummaryCard(
+                  label: 'IPK Kumulatif',
+                  value: summary.cumulativeIpk.toStringAsFixed(2),
+                  subtitle: 'Semester selesai',
+                  accentColor: AppColors.secondaryTeal,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: MetricSummaryCard(
-                    label: 'SKS Aktif',
-                    value: '${summary.activeSks}',
-                    subtitle: '7 mata kuliah',
-                    accentColor: AppColors.textPrimary,
-                  ),
+                MetricSummaryCard(
+                  label: 'SKS Aktif',
+                  value: '${summary.activeSks}',
+                  subtitle: '${summary.activeCourseCount} mata kuliah',
+                  accentColor: AppColors.textPrimary,
                 ),
               ],
             ),
@@ -125,30 +118,23 @@ class DashboardView extends StatelessWidget {
             // Aksi cepat
             const SectionHeader(title: 'Aksi Cepat'),
             const SizedBox(height: AppSpacing.xs),
-            Row(
+            _ResponsiveWrapGrid(
+              spacing: AppSpacing.xs,
               children: [
-                Expanded(
-                  child: _QuickActionButton(
-                    icon: Icons.add_task_rounded,
-                    label: 'Tambah Tugas',
-                    onTap: () => context.pushNamed(AppRoutes.addTask),
-                  ),
+                _QuickActionButton(
+                  icon: Icons.add_task_rounded,
+                  label: 'Tambah Tugas',
+                  onTap: () => context.pushNamed(AppRoutes.addTask),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: _QuickActionButton(
-                    icon: Icons.calculate_outlined,
-                    label: 'Simulasi Nilai',
-                    onTap: () => context.pushNamed(AppRoutes.gradeSimulation),
-                  ),
+                _QuickActionButton(
+                  icon: Icons.calculate_outlined,
+                  label: 'Simulasi Nilai',
+                  onTap: () => context.pushNamed(AppRoutes.gradeSimulation),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: _QuickActionButton(
-                    icon: Icons.calendar_month_outlined,
-                    label: 'Lihat Jadwal',
-                    onTap: () => context.goNamed(AppRoutes.jadwal),
-                  ),
+                _QuickActionButton(
+                  icon: Icons.calendar_month_outlined,
+                  label: 'Lihat Jadwal',
+                  onTap: () => context.goNamed(AppRoutes.jadwal),
                 ),
               ],
             ),
@@ -214,7 +200,7 @@ class DashboardView extends StatelessWidget {
                     item: task,
                     onToggleComplete: () => tasksVm.toggleCompleted(task.id),
                     onTap: () => context.pushNamed(
-                      AppRoutes.editTask,
+                      AppRoutes.taskDetail,
                       pathParameters: {'taskId': task.id},
                     ),
                   ),
@@ -223,6 +209,50 @@ class DashboardView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ResponsiveWrapGrid extends StatelessWidget {
+  const _ResponsiveWrapGrid({required this.spacing, required this.children});
+
+  final double spacing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+        // Pada lebar standar dan skala teks normal, pertahankan 3 kolom sejajar.
+        if (maxWidth >= 340 && textScale <= 1.15) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) SizedBox(width: spacing),
+                Expanded(child: children[i]),
+              ],
+            ],
+          );
+        }
+
+        // Pada ruang sempit atau skala teks besar, turunkan ke baris baru.
+        final twoColWidth = (maxWidth - spacing) / 2;
+        final canFitTwoColumns =
+            twoColWidth >= 145 * textScale.clamp(1.0, 1.6) && textScale < 1.8;
+        final itemWidth = canFitTwoColumns ? twoColWidth : maxWidth;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: children
+              .map((child) => SizedBox(width: itemWidth, child: child))
+              .toList(growable: false),
+        );
+      },
     );
   }
 }
@@ -264,8 +294,6 @@ class _QuickActionButton extends StatelessWidget {
               Text(
                 label,
                 textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.labelSmall.copyWith(
                   color: AppColors.textPrimary,
                 ),

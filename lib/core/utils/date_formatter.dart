@@ -48,23 +48,25 @@ abstract final class DateFormatter {
     return _shortDays[index];
   }
 
-  /// Format ringkas: "18 Nov 2026".
+  /// Format ringkas: "18 Nov 2026" dalam zona waktu lokal pengguna.
   static String shortDate(DateTime date) {
-    final month = _shortMonths[(date.month - 1).clamp(0, 11)];
-    return '${date.day} $month ${date.year}';
+    final local = date.toLocal();
+    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
+    return '${local.day} $month ${local.year}';
   }
 
-  /// Format tanggal dengan waktu: "18 Nov, 23:59".
+  /// Format tanggal dengan waktu: "18 Nov, 23:59" dalam zona waktu lokal pengguna.
   static String shortDateWithTime(DateTime date) {
-    final month = _shortMonths[(date.month - 1).clamp(0, 11)];
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '${date.day} $month, $hour:$minute';
+    final local = date.toLocal();
+    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.day} $month, $hour:$minute';
   }
 
-  /// Mengembalikan label relatif singkat terhadap [reference].
+  /// Mengembalikan label relatif singkat terhadap [reference] dengan konsistensi waktu UTC.
   static String relativeDeadlineLabel(DateTime dueDate, DateTime reference) {
-    final diff = dueDate.difference(reference);
+    final diff = dueDate.toUtc().difference(reference.toUtc());
     if (diff.isNegative) {
       final overdueDays = diff.inDays.abs();
       if (overdueDays == 0) {
@@ -79,5 +81,31 @@ abstract final class DateFormatter {
       return 'Besok';
     }
     return '${diff.inDays} hari lagi';
+  }
+
+  /// Format waktu saja: "14:30"
+  static String timeOnly(DateTime date) {
+    final local = date.toLocal();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  /// Format tanggal lengkap: "Senin, 18 Nov 2026"
+  static String fullDate(DateTime date) {
+    final local = date.toLocal();
+    final dayName = fullDayName(local.weekday);
+    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
+    return '$dayName, ${local.day} $month ${local.year}';
+  }
+
+  /// Format tanggal lengkap dengan waktu: "Senin, 18 Nov 2026, 23:59"
+  static String fullDateWithTime(DateTime date) {
+    final local = date.toLocal();
+    final dayName = fullDayName(local.weekday);
+    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$dayName, ${local.day} $month ${local.year}, $hour:$minute';
   }
 }

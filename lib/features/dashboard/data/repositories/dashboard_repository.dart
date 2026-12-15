@@ -55,6 +55,7 @@ class DefaultDashboardRepository implements DashboardRepository {
       provisionalIps: academic.provisionalIps,
       cumulativeIpk: academic.cumulativeIpk,
       activeSks: academic.activeSks,
+      activeCourseCount: academic.courseGrades.length,
       todayDayOfWeek: todaySchedules.isNotEmpty
           ? todaySchedules.first.dayOfWeek
           : displayDay,

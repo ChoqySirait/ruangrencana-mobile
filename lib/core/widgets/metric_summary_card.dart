@@ -27,27 +27,15 @@ class MetricSummaryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.labelMedium,
-            ),
+            Text(label, style: AppTextStyles.labelMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(
               value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: AppTextStyles.headlineMedium.copyWith(color: accentColor),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: AppSpacing.xxs),
-              Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodySmall,
-              ),
+              Text(subtitle!, style: AppTextStyles.bodySmall),
             ],
           ],
         ),
