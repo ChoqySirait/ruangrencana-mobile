@@ -12,8 +12,12 @@ abstract class DatabaseMigration {
   Future<void> migrate(DatabaseExecutor db);
 }
 
-/// Manajer migrasi skema database yang bertanggung jawab menjalankan migrasi
-/// secara berurutan dan membungkusnya dalam transaksi aman.
+/// Manajer migrasi skema database yang menjalankan migrasi secara berurutan.
+///
+/// Catatan penting: callback `onUpgrade` milik `sqflite` sudah dieksekusi di
+/// dalam satu transaksi database. Oleh karena itu [executeMigrations] langsung
+/// memakai [DatabaseExecutor] yang diberikan tanpa membuka transaksi bersarang
+/// agar terhindar dari deadlock.
 class DatabaseMigrationManager {
   DatabaseMigrationManager([List<DatabaseMigration>? migrations])
     : _migrations = List.unmodifiable(migrations ?? const []);
@@ -22,7 +26,7 @@ class DatabaseMigrationManager {
 
   /// Menjalankan rantai migrasi dari [oldVersion] ke [newVersion].
   Future<void> executeMigrations(
-    Database db,
+    DatabaseExecutor db,
     int oldVersion,
     int newVersion,
   ) async {
@@ -45,9 +49,7 @@ class DatabaseMigrationManager {
         );
       }
 
-      await db.transaction((txn) async {
-        await migration.migrate(txn);
-      });
+      await migration.migrate(db);
       currentVersion = migration.toVersion;
     }
 

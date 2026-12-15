@@ -1,3 +1,5 @@
+const Object _sentinel = Object();
+
 /// Model data semester akademik (tabel `academic_terms`).
 class AcademicTermItem {
   const AcademicTermItem({
@@ -43,8 +45,8 @@ class AcademicTermItem {
     String? academicYear,
     String? semesterName,
     int? semesterNumber,
-    DateTime? startDate,
-    DateTime? endDate,
+    Object? startDate = _sentinel,
+    Object? endDate = _sentinel,
     int? gradingScaleId,
     bool? isActive,
     DateTime? createdAt,
@@ -57,8 +59,12 @@ class AcademicTermItem {
       academicYear: academicYear ?? this.academicYear,
       semesterName: semesterName ?? this.semesterName,
       semesterNumber: semesterNumber ?? this.semesterNumber,
-      startDate: startDate ?? this.startDate,
-      endDate: endDate ?? this.endDate,
+      startDate: identical(startDate, _sentinel)
+          ? this.startDate
+          : startDate as DateTime?,
+      endDate: identical(endDate, _sentinel)
+          ? this.endDate
+          : endDate as DateTime?,
       gradingScaleId: gradingScaleId ?? this.gradingScaleId,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,

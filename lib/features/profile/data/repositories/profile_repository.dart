@@ -2,32 +2,42 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_schema.dart';
+import '../../../../core/utils/clock.dart';
 import '../models/student_profile.dart';
 
-/// Kontrak akses data profil mahasiswa dan preferensi aplikasi.
+/// Kontrak akses data profil mahasiswa.
 abstract class ProfileRepository {
   StudentProfile getProfile();
   Future<void> saveProfile(StudentProfile profile);
   Future<void> load();
 }
 
-/// Implementasi repositori profil berbasis SQLite (`sqflite`).
+/// Implementasi repositori profil berbasis SQLite (`sqflite`) untuk skema v2.
+///
+/// Catatan D3: profil TIDAK lagi menulis ke tabel `academic_terms`. Informasi
+/// semester aktif & tahun akademik bersifat *read-only* dan selalu dibaca dari
+/// Manajemen Semester sebagai sumber kebenaran tunggal.
 class SqliteProfileRepository implements ProfileRepository {
-  SqliteProfileRepository({required this.appDatabase});
+  SqliteProfileRepository({
+    required this.appDatabase,
+    this.clock = const SystemClock(),
+  });
 
   final AppDatabase appDatabase;
+  final Clock clock;
   StudentProfile? _cachedProfile;
 
   static const String defaultDemoEmail = 'mahasiswa.demo@contoh-kampus.ac.id';
 
   static const StudentProfile defaultFallbackProfile = StudentProfile(
-    fullName: 'Mahasiswa Demo',
-    studentId: 'DEMO-001',
-    email: defaultDemoEmail,
-    university: 'Universitas Contoh',
-    studyProgram: 'S1 Sistem Informasi',
-    academicYear: '2025/2026',
-    activeSemesterLabel: 'Semester 4 (Genap)',
+    fullName: 'Mahasiswa',
+    nickname: 'Mahasiswa',
+    studentId: '',
+    email: '',
+    university: '',
+    studyProgram: '',
+    academicYear: '-',
+    activeSemesterLabel: 'Belum ada semester',
     notifyClassReminder: true,
     notifyDeadlineReminder: true,
     notifyWeeklySummary: false,
@@ -48,38 +58,43 @@ class SqliteProfileRepository implements ProfileRepository {
       limit: 1,
     );
 
-    // Ambil semester aktif
     final activeTermRows = await db.query(
       DatabaseSchema.tableAcademicTerms,
       where: 'is_active = 1',
       limit: 1,
     );
 
-    // Ambil preferensi notifikasi
     final prefRows = await db.query(DatabaseSchema.tableAppPreferences);
     final prefMap = {
       for (final r in prefRows)
         r['preference_key'] as String: r['preference_value'] as String,
     };
 
+    final termName = activeTermRows.isNotEmpty
+        ? activeTermRows.first['semester_name'] as String
+        : 'Belum ada semester';
+    final termYear = activeTermRows.isNotEmpty
+        ? activeTermRows.first['academic_year'] as String
+        : '-';
+
     if (profileRows.isEmpty) {
-      _cachedProfile = defaultFallbackProfile;
+      _cachedProfile = defaultFallbackProfile.copyWith(
+        academicYear: termYear,
+        activeSemesterLabel: termName,
+      );
       return;
     }
 
     final pRow = profileRows.first;
-    final termName = activeTermRows.isNotEmpty
-        ? activeTermRows.first['semester_name'] as String
-        : 'Semester 4 (Genap)';
-    final termYear = activeTermRows.isNotEmpty
-        ? activeTermRows.first['academic_year'] as String
-        : '2025/2026';
+    final storedEmail = (pRow['email'] as String?) ?? '';
 
     _cachedProfile = StudentProfile(
       id: pRow['id'] as int?,
       fullName: pRow['full_name'] as String,
+      nickname: (pRow['nickname'] as String?) ?? '',
       studentId: (pRow['student_number'] as String?) ?? '',
-      email: prefMap['email'] ?? defaultDemoEmail,
+      email: storedEmail,
+      avatarColor: pRow['avatar_color'] as int?,
       university: pRow['institution_name'] as String,
       studyProgram: pRow['study_program'] as String,
       academicYear: termYear,
@@ -93,25 +108,27 @@ class SqliteProfileRepository implements ProfileRepository {
   @override
   Future<void> saveProfile(StudentProfile profile) async {
     final db = await appDatabase.database;
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = clock.now().toUtc().toIso8601String();
 
     await db.transaction((txn) async {
-      // 1. Simpan atau perbarui tabel student_profiles
       final existing = await txn.query(
         DatabaseSchema.tableStudentProfiles,
         limit: 1,
       );
 
-      int profileId;
+      final int profileId;
       if (existing.isNotEmpty) {
         profileId = existing.first['id'] as int;
         await txn.update(
           DatabaseSchema.tableStudentProfiles,
           {
-            'full_name': profile.fullName,
-            'student_number': profile.studentId,
-            'study_program': profile.studyProgram,
-            'institution_name': profile.university,
+            'full_name': profile.fullName.trim(),
+            'nickname': profile.nickname.trim(),
+            'student_number': profile.studentId.trim(),
+            'email': profile.email.trim(),
+            'avatar_color': profile.avatarColor,
+            'study_program': profile.studyProgram.trim(),
+            'institution_name': profile.university.trim(),
             'updated_at': now,
           },
           where: 'id = ?',
@@ -119,42 +136,24 @@ class SqliteProfileRepository implements ProfileRepository {
         );
       } else {
         profileId = await txn.insert(DatabaseSchema.tableStudentProfiles, {
-          'full_name': profile.fullName,
-          'student_number': profile.studentId,
-          'study_program': profile.studyProgram,
-          'institution_name': profile.university,
+          'full_name': profile.fullName.trim(),
+          'nickname': profile.nickname.trim(),
+          'student_number': profile.studentId.trim(),
+          'email': profile.email.trim(),
+          'avatar_color': profile.avatarColor,
+          'study_program': profile.studyProgram.trim(),
+          'institution_name': profile.university.trim(),
           'created_at': now,
           'updated_at': now,
         });
       }
 
-      // 2. Perbarui semester aktif jika ada
-      final activeTerms = await txn.query(
-        DatabaseSchema.tableAcademicTerms,
-        where: 'is_active = 1',
-        limit: 1,
-      );
-      if (activeTerms.isNotEmpty) {
-        await txn.update(
-          DatabaseSchema.tableAcademicTerms,
-          {
-            'academic_year': profile.academicYear,
-            'semester_name': profile.activeSemesterLabel,
-            'updated_at': now,
-          },
-          where: 'id = ?',
-          whereArgs: [activeTerms.first['id']],
-        );
-      }
-
-      // 3. Simpan preferensi notifikasi & email
+      // Simpan preferensi notifikasi sementara (akan dikelola terpusat oleh SettingsRepository di Gelombang B)
       final prefsToSave = {
-        'email': profile.email,
         'notify_class_reminder': profile.notifyClassReminder.toString(),
         'notify_deadline_reminder': profile.notifyDeadlineReminder.toString(),
         'notify_weekly_summary': profile.notifyWeeklySummary.toString(),
       };
-
       for (final entry in prefsToSave.entries) {
         await txn.insert(DatabaseSchema.tableAppPreferences, {
           'preference_key': entry.key,
@@ -163,7 +162,24 @@ class SqliteProfileRepository implements ProfileRepository {
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
 
-      _cachedProfile = profile.copyWith(id: profileId);
+      // Baca ulang semester aktif (read-only) agar tidak pernah tertimpa input profil (D3)
+      final activeTermRows = await txn.query(
+        DatabaseSchema.tableAcademicTerms,
+        where: 'is_active = 1',
+        limit: 1,
+      );
+      final termName = activeTermRows.isNotEmpty
+          ? activeTermRows.first['semester_name'] as String
+          : 'Belum ada semester';
+      final termYear = activeTermRows.isNotEmpty
+          ? activeTermRows.first['academic_year'] as String
+          : '-';
+
+      _cachedProfile = profile.copyWith(
+        id: profileId,
+        academicYear: termYear,
+        activeSemesterLabel: termName,
+      );
     });
   }
 }
@@ -177,7 +193,10 @@ class InMemoryProfileRepository implements ProfileRepository {
 
   @override
   Future<void> saveProfile(StudentProfile profile) async {
-    _profile = profile;
+    _profile = profile.copyWith(
+      academicYear: _profile.academicYear,
+      activeSemesterLabel: _profile.activeSemesterLabel,
+    );
   }
 
   @override

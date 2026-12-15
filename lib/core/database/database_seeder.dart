@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import 'base_data_seeder.dart';
 import 'database_schema.dart';
 
 /// Seeder data demonstrasi awal RuangRencana.
@@ -27,40 +28,23 @@ abstract final class DatabaseSeeder {
     await db.transaction((txn) async {
       final now = DateTime.now().toUtc().toIso8601String();
 
-      // 1. Skala Nilai Default (Contoh Skala 4.00 Standar Kampus)
-      final scaleId = await txn.insert(DatabaseSchema.tableGradingScales, {
-        'scale_name': 'Contoh Skala 4.00 (Dapat Dikonfigurasi)',
-        'is_default': 1,
-        'created_at': now,
-        'updated_at': now,
-      });
-
-      final ranges = [
-        {'min': 85.0, 'max': 100.0, 'letter': 'A', 'point': 4.00},
-        {'min': 80.0, 'max': 84.99, 'letter': 'A-', 'point': 3.70},
-        {'min': 75.0, 'max': 79.99, 'letter': 'B+', 'point': 3.30},
-        {'min': 70.0, 'max': 74.99, 'letter': 'B', 'point': 3.00},
-        {'min': 65.0, 'max': 69.99, 'letter': 'B-', 'point': 2.70},
-        {'min': 60.0, 'max': 64.99, 'letter': 'C+', 'point': 2.30},
-        {'min': 55.0, 'max': 59.99, 'letter': 'C', 'point': 2.00},
-        {'min': 45.0, 'max': 54.99, 'letter': 'D', 'point': 1.00},
-        {'min': 0.0, 'max': 44.99, 'letter': 'E', 'point': 0.00},
-      ];
-
-      for (final r in ranges) {
-        await txn.insert(DatabaseSchema.tableGradingScaleRanges, {
-          'grading_scale_id': scaleId,
-          'minimum_score': r['min'],
-          'maximum_score': r['max'],
-          'letter_grade': r['letter'],
-          'grade_point': r['point'],
-        });
-      }
+      // 1. Pastikan skala nilai default & kategori tugas default tersedia
+      final scaleId = await BaseDataSeeder.ensureDefaultGradingScale(
+        txn,
+        now: DateTime.now(),
+      );
+      await BaseDataSeeder.ensureDefaultTaskCategories(
+        txn,
+        now: DateTime.now(),
+      );
 
       // 2. Profil Mahasiswa Demonstrasi (Data fiktif konsisten)
       await txn.insert(DatabaseSchema.tableStudentProfiles, {
         'full_name': 'Mahasiswa Demo',
+        'nickname': 'Mahasiswa',
         'student_number': 'DEMO-001',
+        'email': 'mahasiswa.demo@kampus.example.ac.id',
+        'avatar_color': null,
         'study_program': 'S1 Sistem Informasi',
         'institution_name': 'Universitas Contoh',
         'created_at': now,
@@ -568,7 +552,7 @@ abstract final class DatabaseSeeder {
               'Pastikan struktur MVVM bersih dan lolos flutter analyze.',
           'due': baseDate.add(const Duration(days: 1)),
           'priority': 'high',
-          'status': 'upcoming',
+          'status': 'open',
           'completed_at': null,
         },
         {
@@ -578,7 +562,7 @@ abstract final class DatabaseSeeder {
               'Lampirkan hasil EXPLAIN QUERY PLAN sebelum dan sesudah indeks.',
           'due': baseDate.subtract(const Duration(days: 1)),
           'priority': 'high',
-          'status': 'overdue',
+          'status': 'open',
           'completed_at': null,
         },
         {
@@ -588,7 +572,7 @@ abstract final class DatabaseSeeder {
               'Fokus pada spesifikasi kebutuhan fungsional dan non-fungsional.',
           'due': baseDate.add(const Duration(days: 3)),
           'priority': 'medium',
-          'status': 'upcoming',
+          'status': 'open',
           'completed_at': null,
         },
         {
@@ -597,7 +581,7 @@ abstract final class DatabaseSeeder {
           'description': 'Kumpulkan berkas topologi dan tabel routing.',
           'due': baseDate.add(const Duration(days: 5)),
           'priority': 'medium',
-          'status': 'upcoming',
+          'status': 'open',
           'completed_at': null,
         },
         {
@@ -609,6 +593,7 @@ abstract final class DatabaseSeeder {
           'status': 'completed',
           'completed_at': baseDate
               .subtract(const Duration(days: 3))
+              .toUtc()
               .toIso8601String(),
         },
         {
@@ -618,19 +603,20 @@ abstract final class DatabaseSeeder {
               'Kerjakan soal nomor 1 sampai 5 dengan langkah perhitungan.',
           'due': baseDate.add(const Duration(days: 7)),
           'priority': 'low',
-          'status': 'upcoming',
+          'status': 'open',
           'completed_at': null,
         },
       ];
 
       for (final a in assignmentsData) {
         final cCode = a['courseCode'] as String;
-        final cId = courseIdMap[cCode] ?? activeTermId;
+        final cId = courseIdMap[cCode];
         await txn.insert(DatabaseSchema.tableAssignments, {
           'course_id': cId,
+          'category_id': null,
           'title': a['title'],
           'description': a['description'],
-          'due_at': (a['due'] as DateTime).toIso8601String(),
+          'due_at': (a['due'] as DateTime).toUtc().toIso8601String(),
           'priority': a['priority'],
           'status': a['status'],
           'completed_at': a['completed_at'],

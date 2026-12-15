@@ -1,6 +1,8 @@
 import 'package:ruangrencana/core/database/app_database.dart';
 import 'package:ruangrencana/core/database/database_schema.dart';
 import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/utils/clock.dart';
+import 'package:ruangrencana/core/utils/entity_id.dart';
 
 import '../models/schedule_item.dart';
 
@@ -18,13 +20,13 @@ abstract class ScheduleRepository {
   });
   Future<void> load();
 
-  // Operasi CRUD
   Future<int> addSchedule({
     required int courseId,
     required int weekday,
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   });
 
   Future<void> updateSchedule({
@@ -33,16 +35,21 @@ abstract class ScheduleRepository {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   });
 
   Future<void> deleteSchedule(int scheduleId);
 }
 
-/// Implementasi repositori jadwal kuliah berbasis SQLite (`sqflite`).
+/// Implementasi repositori jadwal kuliah berbasis SQLite (`sqflite`) untuk skema v2.
 class SqliteScheduleRepository implements ScheduleRepository {
-  SqliteScheduleRepository({required this.appDatabase});
+  SqliteScheduleRepository({
+    required this.appDatabase,
+    this.clock = const SystemClock(),
+  });
 
   final AppDatabase appDatabase;
+  final Clock clock;
   final List<ScheduleItem> _cachedSchedules = [];
 
   @override
@@ -66,10 +73,11 @@ class SqliteScheduleRepository implements ScheduleRepository {
   Future<void> load() async {
     final db = await appDatabase.database;
 
-    // Join class_schedules dengan courses
     final rows = await db.rawQuery('''
-      SELECT s.id, s.course_id, s.weekday, s.start_time, s.end_time, s.classroom,
-             c.course_code, c.course_name, c.credits, c.lecturer_name, t.is_active
+      SELECT s.id, s.course_id, s.weekday, s.start_time, s.end_time,
+             s.classroom, s.session_type,
+             c.course_code, c.course_name, c.credits, c.lecturer_name,
+             c.color_value AS course_color_value, t.is_active
       FROM ${DatabaseSchema.tableClassSchedules} s
       INNER JOIN ${DatabaseSchema.tableCourses} c ON c.id = s.course_id
       INNER JOIN ${DatabaseSchema.tableAcademicTerms} t ON t.id = c.academic_term_id
@@ -78,10 +86,10 @@ class SqliteScheduleRepository implements ScheduleRepository {
     ''');
 
     final loaded = rows
-        .map((r) {
-          return ScheduleItem(
-            id: r['id'].toString(),
-            courseId: r['course_id'].toString(),
+        .map(
+          (r) => ScheduleItem(
+            id: EntityId.fromInt(r['id'] as int),
+            courseId: EntityId.fromInt(r['course_id'] as int),
             courseCode: r['course_code'] as String,
             courseName: r['course_name'] as String,
             dayOfWeek: r['weekday'] as int,
@@ -91,8 +99,12 @@ class SqliteScheduleRepository implements ScheduleRepository {
             sks: r['credits'] as int,
             lecturer: (r['lecturer_name'] as String?) ?? '',
             isActiveTerm: (r['is_active'] as int) == 1,
-          );
-        })
+            sessionType: ScheduleSessionType.fromDb(
+              r['session_type'] as String?,
+            ),
+            courseColorValue: r['course_color_value'] as int?,
+          ),
+        )
         .toList(growable: false);
 
     _cachedSchedules
@@ -110,7 +122,6 @@ class SqliteScheduleRepository implements ScheduleRepository {
   }) async {
     final targetStart = _timeToMinutes(startTime);
     final targetEnd = _timeToMinutes(endTime);
-
     final db = await appDatabase.database;
 
     int? termId;
@@ -128,7 +139,6 @@ class SqliteScheduleRepository implements ScheduleRepository {
 
     final String termCondition;
     final List<Object?> queryArgs;
-
     if (termId != null) {
       termCondition = 'c.academic_term_id = ?';
       queryArgs = [termId, weekday];
@@ -138,8 +148,10 @@ class SqliteScheduleRepository implements ScheduleRepository {
     }
 
     final rows = await db.rawQuery('''
-      SELECT s.id, s.course_id, s.weekday, s.start_time, s.end_time, s.classroom,
-             c.course_code, c.course_name, c.credits, c.lecturer_name
+      SELECT s.id, s.course_id, s.weekday, s.start_time, s.end_time,
+             s.classroom, s.session_type,
+             c.course_code, c.course_name, c.credits, c.lecturer_name,
+             c.color_value AS course_color_value
       FROM ${DatabaseSchema.tableClassSchedules} s
       INNER JOIN ${DatabaseSchema.tableCourses} c ON c.id = s.course_id
       INNER JOIN ${DatabaseSchema.tableAcademicTerms} t ON t.id = c.academic_term_id
@@ -148,7 +160,6 @@ class SqliteScheduleRepository implements ScheduleRepository {
       ''', queryArgs);
 
     final conflicts = <ScheduleItem>[];
-
     for (final r in rows) {
       final sId = r['id'] as int;
       if (excludeScheduleId != null && sId == excludeScheduleId) continue;
@@ -159,8 +170,8 @@ class SqliteScheduleRepository implements ScheduleRepository {
       if (_intervalsOverlap(targetStart, targetEnd, sStart, sEnd)) {
         conflicts.add(
           ScheduleItem(
-            id: sId.toString(),
-            courseId: r['course_id'].toString(),
+            id: EntityId.fromInt(sId),
+            courseId: EntityId.fromInt(r['course_id'] as int),
             courseCode: r['course_code'] as String,
             courseName: r['course_name'] as String,
             dayOfWeek: r['weekday'] as int,
@@ -169,6 +180,10 @@ class SqliteScheduleRepository implements ScheduleRepository {
             room: (r['classroom'] as String?) ?? 'Ruang Kelas',
             sks: r['credits'] as int,
             lecturer: (r['lecturer_name'] as String?) ?? '',
+            sessionType: ScheduleSessionType.fromDb(
+              r['session_type'] as String?,
+            ),
+            courseColorValue: r['course_color_value'] as int?,
           ),
         );
       }
@@ -184,6 +199,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   }) async {
     _validateScheduleInput(
       weekday: weekday,
@@ -192,7 +208,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     );
 
     final db = await appDatabase.database;
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = clock.now().toUtc().toIso8601String();
 
     final id = await db.insert(DatabaseSchema.tableClassSchedules, {
       'course_id': courseId,
@@ -200,6 +216,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
       'start_time': startTime.trim(),
       'end_time': endTime.trim(),
       'classroom': classroom.trim(),
+      'session_type': sessionType.dbValue,
       'created_at': now,
       'updated_at': now,
     });
@@ -215,6 +232,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   }) async {
     _validateScheduleInput(
       weekday: weekday,
@@ -223,7 +241,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     );
 
     final db = await appDatabase.database;
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = clock.now().toUtc().toIso8601String();
 
     await db.update(
       DatabaseSchema.tableClassSchedules,
@@ -232,6 +250,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
         'start_time': startTime.trim(),
         'end_time': endTime.trim(),
         'classroom': classroom.trim(),
+        'session_type': sessionType.dbValue,
         'updated_at': now,
       },
       where: 'id = ?',
@@ -249,7 +268,6 @@ class SqliteScheduleRepository implements ScheduleRepository {
       where: 'id = ?',
       whereArgs: [scheduleId],
     );
-
     await load();
   }
 
@@ -259,16 +277,15 @@ class SqliteScheduleRepository implements ScheduleRepository {
     required String endTime,
   }) {
     if (weekday < 1 || weekday > 7) {
-      throw AppFailure(
+      throw const AppFailure(
         'Hari perkuliahan tidak valid (harus 1 sampai 7).',
         code: 'INVALID_WEEKDAY',
       );
     }
     final startMin = _timeToMinutes(startTime);
     final endMin = _timeToMinutes(endTime);
-
     if (startMin >= endMin) {
-      throw AppFailure(
+      throw const AppFailure(
         'Jam selesai perkuliahan harus lebih lambat dari jam mulai.',
         code: 'INVALID_TIME_RANGE',
       );
@@ -288,7 +305,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
   }
 }
 
-/// Implementasi in-memory untuk fallback atau pengetesan terisolasi.
+/// Implementasi in-memory untuk pengujian terisolasi.
 class InMemoryScheduleRepository implements ScheduleRepository {
   final List<ScheduleItem> _schedules = [];
 
@@ -319,7 +336,7 @@ class InMemoryScheduleRepository implements ScheduleRepository {
     return _schedules.where((s) {
       if (s.dayOfWeek != weekday) return false;
       if (excludeScheduleId != null &&
-          int.tryParse(s.id) == excludeScheduleId) {
+          EntityId.parseInt(s.id) == excludeScheduleId) {
         return false;
       }
       final sStart = _timeToMinutes(s.startTime);
@@ -338,11 +355,12 @@ class InMemoryScheduleRepository implements ScheduleRepository {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   }) async {
     final startMin = _timeToMinutes(startTime);
     final endMin = _timeToMinutes(endTime);
     if (startMin >= endMin) {
-      throw AppFailure(
+      throw const AppFailure(
         'Jam selesai perkuliahan harus lebih lambat dari jam mulai.',
         code: 'INVALID_TIME_RANGE',
       );
@@ -350,8 +368,8 @@ class InMemoryScheduleRepository implements ScheduleRepository {
     final newId = _schedules.length + 1;
     _schedules.add(
       ScheduleItem(
-        id: newId.toString(),
-        courseId: courseId.toString(),
+        id: EntityId.fromInt(newId),
+        courseId: EntityId.fromInt(courseId),
         courseCode: 'TEST',
         courseName: 'Mata Kuliah Test',
         dayOfWeek: weekday,
@@ -360,6 +378,7 @@ class InMemoryScheduleRepository implements ScheduleRepository {
         room: classroom,
         sks: 3,
         lecturer: 'Dosen Test',
+        sessionType: sessionType,
       ),
     );
     return newId;
@@ -372,28 +391,25 @@ class InMemoryScheduleRepository implements ScheduleRepository {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   }) async {
-    final index = _schedules.indexWhere((s) => s.id == scheduleId.toString());
+    final index = _schedules.indexWhere(
+      (s) => s.id == EntityId.fromInt(scheduleId),
+    );
     if (index != -1) {
-      final s = _schedules[index];
-      _schedules[index] = ScheduleItem(
-        id: s.id,
-        courseId: s.courseId,
-        courseCode: s.courseCode,
-        courseName: s.courseName,
+      _schedules[index] = _schedules[index].copyWith(
         dayOfWeek: weekday,
         startTime: startTime,
         endTime: endTime,
         room: classroom,
-        sks: s.sks,
-        lecturer: s.lecturer,
+        sessionType: sessionType,
       );
     }
   }
 
   @override
   Future<void> deleteSchedule(int scheduleId) async {
-    _schedules.removeWhere((s) => s.id == scheduleId.toString());
+    _schedules.removeWhere((s) => s.id == EntityId.fromInt(scheduleId));
   }
 
   static int _timeToMinutes(String time) {

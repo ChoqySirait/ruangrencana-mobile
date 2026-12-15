@@ -1,15 +1,22 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/utils/clock.dart';
 import '../../data/models/assignment_item.dart';
+import '../../data/models/assignment_subtask_item.dart';
 import '../../data/repositories/task_repository.dart';
 
 /// ViewModel untuk daftar tugas, pencarian, filter status, pengurutan,
-/// serta operasi CRUD tugas kuliah.
+/// serta operasi CRUD tugas akademik maupun pribadi.
 class TasksViewModel extends ChangeNotifier {
-  TasksViewModel({required this.repository, this.onDataChanged});
+  TasksViewModel({
+    required this.repository,
+    this.onDataChanged,
+    this.clock = const SystemClock(),
+  });
 
   final TaskRepository repository;
   final VoidCallback? onDataChanged;
+  final Clock clock;
 
   AssignmentFilter _selectedFilter = AssignmentFilter.all;
   AssignmentSort _selectedSort = AssignmentSort.dueSoonest;
@@ -28,31 +35,9 @@ class TasksViewModel extends ChangeNotifier {
   /// Mengembalikan daftar tugas yang telah disaring berdasarkan pencarian,
   /// filter status (mendatang, terlambat, selesai), dan diurutkan sesuai preferensi pengguna.
   List<AssignmentItem> get filteredAssignments {
-    final now = DateTime.now();
-    var items = allAssignments;
+    final now = clock.now();
+    var items = _filterBySearch(allAssignments);
 
-    // 1. Filter pencarian teks
-    if (_searchQuery.trim().isNotEmpty) {
-      final query = _searchQuery.trim().toLowerCase();
-      items = items
-          .where((item) {
-            final titleMatch = item.title.toLowerCase().contains(query);
-            final notesMatch = item.notes.toLowerCase().contains(query);
-            final courseNameMatch = item.courseName.toLowerCase().contains(
-              query,
-            );
-            final courseCodeMatch = item.courseCode.toLowerCase().contains(
-              query,
-            );
-            return titleMatch ||
-                notesMatch ||
-                courseNameMatch ||
-                courseCodeMatch;
-          })
-          .toList(growable: false);
-    }
-
-    // 2. Filter status
     items = switch (_selectedFilter) {
       AssignmentFilter.all => items,
       AssignmentFilter.upcoming =>
@@ -69,32 +54,32 @@ class TasksViewModel extends ChangeNotifier {
             .toList(growable: false),
     };
 
-    // 3. Pengurutan
     final sorted = List<AssignmentItem>.from(items);
     switch (_selectedSort) {
       case AssignmentSort.dueSoonest:
-        sorted.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+        sorted.sort(_compareDueDatesNullableLast);
         break;
       case AssignmentSort.priorityHighest:
         sorted.sort((a, b) {
           final priorityDiff = b.priority.rank.compareTo(a.priority.rank);
           if (priorityDiff != 0) return priorityDiff;
-          return a.dueDate.compareTo(b.dueDate);
+          return _compareDueDatesNullableLast(a, b);
         });
         break;
       case AssignmentSort.courseName:
         sorted.sort((a, b) {
-          final nameDiff = a.courseName.toLowerCase().compareTo(
-            b.courseName.toLowerCase(),
+          final nameDiff = a.displayContext.toLowerCase().compareTo(
+            b.displayContext.toLowerCase(),
           );
           if (nameDiff != 0) return nameDiff;
-          return a.dueDate.compareTo(b.dueDate);
+          return _compareDueDatesNullableLast(a, b);
         });
         break;
       case AssignmentSort.newest:
         sorted.sort((a, b) {
-          final timeA = a.createdAt ?? a.dueDate;
-          final timeB = b.createdAt ?? b.dueDate;
+          final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+          final timeA = a.createdAt ?? a.dueDate ?? epoch;
+          final timeB = b.createdAt ?? b.dueDate ?? epoch;
           return timeB.compareTo(timeA);
         });
         break;
@@ -103,30 +88,10 @@ class TasksViewModel extends ChangeNotifier {
     return List.unmodifiable(sorted);
   }
 
-  /// Menghitung jumlah tugas untuk setiap filter status (dengan tetap memperhitungkan pencarian aktif).
+  /// Menghitung jumlah tugas untuk setiap filter status (dengan memperhitungkan pencarian aktif).
   int countForFilter(AssignmentFilter filter) {
-    final now = DateTime.now();
-    var items = allAssignments;
-
-    if (_searchQuery.trim().isNotEmpty) {
-      final query = _searchQuery.trim().toLowerCase();
-      items = items
-          .where((item) {
-            final titleMatch = item.title.toLowerCase().contains(query);
-            final notesMatch = item.notes.toLowerCase().contains(query);
-            final courseNameMatch = item.courseName.toLowerCase().contains(
-              query,
-            );
-            final courseCodeMatch = item.courseCode.toLowerCase().contains(
-              query,
-            );
-            return titleMatch ||
-                notesMatch ||
-                courseNameMatch ||
-                courseCodeMatch;
-          })
-          .toList(growable: false);
-    }
+    final now = clock.now();
+    final items = _filterBySearch(allAssignments);
 
     return switch (filter) {
       AssignmentFilter.all => items.length,
@@ -215,54 +180,68 @@ class TasksViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> saveNewAssignment({
+  Future<AssignmentItem?> saveNewAssignment({
     required String title,
-    required String courseId,
-    required String courseName,
+    String? courseId,
+    String courseName = '',
     String courseCode = '',
-    required DateTime dueDate,
+    int? categoryId,
+    DateTime? dueDate,
     required AssignmentPriority priority,
     String notes = '',
+    List<AssignmentSubtaskItem> subtasks = const [],
+    List<int> reminderOffsets = const [],
+    TaskRecurrenceRule? recurrenceRule,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final now = DateTime.now();
+      final now = clock.now();
       final newItem = AssignmentItem(
-        id: 'tgs-${DateTime.now().millisecondsSinceEpoch}',
+        id: '',
         title: title.trim(),
-        courseId: courseId,
+        courseId: (courseId != null && courseId.trim().isNotEmpty)
+            ? courseId.trim()
+            : null,
         courseName: courseName,
         courseCode: courseCode,
+        categoryId: categoryId,
         dueDate: dueDate,
         priority: priority,
         notes: notes.trim(),
+        subtasks: subtasks,
+        reminderOffsets: reminderOffsets,
+        recurrenceRule: recurrenceRule,
         createdAt: now,
         updatedAt: now,
       );
-      await repository.addAssignment(newItem);
+      final saved = await repository.addAssignment(newItem);
       onDataChanged?.call();
+      return saved;
     } catch (e) {
       _errorMessage = e.toString();
+      return null;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> saveEditedAssignment(AssignmentItem updated) async {
+  Future<bool> saveEditedAssignment(AssignmentItem updated) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final itemToSave = updated.copyWith(updatedAt: DateTime.now());
+      final itemToSave = updated.copyWith(updatedAt: clock.now());
       await repository.updateAssignment(itemToSave);
       onDataChanged?.call();
+      return true;
     } catch (e) {
       _errorMessage = e.toString();
+      return false;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -283,5 +262,35 @@ class TasksViewModel extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  List<AssignmentItem> _filterBySearch(List<AssignmentItem> source) {
+    if (_searchQuery.trim().isEmpty) return source;
+    final query = _searchQuery.trim().toLowerCase();
+    return source
+        .where((item) {
+          final titleMatch = item.title.toLowerCase().contains(query);
+          final notesMatch = item.notes.toLowerCase().contains(query);
+          final courseNameMatch = item.courseName.toLowerCase().contains(query);
+          final courseCodeMatch = item.courseCode.toLowerCase().contains(query);
+          final categoryMatch = (item.categoryName ?? '')
+              .toLowerCase()
+              .contains(query);
+          return titleMatch ||
+              notesMatch ||
+              courseNameMatch ||
+              courseCodeMatch ||
+              categoryMatch;
+        })
+        .toList(growable: false);
+  }
+
+  static int _compareDueDatesNullableLast(AssignmentItem a, AssignmentItem b) {
+    final da = a.dueDate;
+    final db = b.dueDate;
+    if (da == null && db == null) return a.id.compareTo(b.id);
+    if (da == null) return 1;
+    if (db == null) return -1;
+    return da.compareTo(db);
   }
 }

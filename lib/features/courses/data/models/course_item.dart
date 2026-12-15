@@ -1,5 +1,7 @@
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
 
+const Object _sentinel = Object();
+
 /// Model komponen penilaian mata kuliah yang tersimpan di basis data SQLite.
 class CourseAssessmentComponent extends AssessmentComponentInput {
   const CourseAssessmentComponent({
@@ -20,7 +22,7 @@ class CourseAssessmentComponent extends AssessmentComponentInput {
     int? id,
     String? name,
     double? weightPercent,
-    double? score,
+    Object? score = _sentinel,
     bool? isMandatory,
     int? sortOrder,
     String? notes,
@@ -29,7 +31,7 @@ class CourseAssessmentComponent extends AssessmentComponentInput {
       id: id ?? this.id,
       name: name ?? this.name,
       weightPercent: weightPercent ?? this.weightPercent,
-      score: score ?? this.score,
+      score: identical(score, _sentinel) ? this.score : score as double?,
       isMandatory: isMandatory ?? this.isMandatory,
       sortOrder: sortOrder ?? this.sortOrder,
       notes: notes ?? this.notes,
@@ -50,6 +52,8 @@ class CourseItem {
     required this.assessmentComponents,
     this.termId = 0,
     this.isArchived = false,
+    this.colorValue,
+    this.iconKey,
   });
 
   final String id;
@@ -62,6 +66,13 @@ class CourseItem {
   final List<CourseAssessmentComponent> assessmentComponents;
   final int termId;
   final bool isArchived;
+
+  /// Warna identitas mata kuliah (ARGB integer); `null` memakai warna deterministik
+  /// dari hash kode mata kuliah pada lapisan tema.
+  final int? colorValue;
+
+  /// Kunci ikon mata kuliah opsional dari set ikon akademik.
+  final String? iconKey;
 
   /// Menghitung status nilai sementara maupun akhir melalui [AcademicCalculator].
   CourseGradeCalculation get gradeCalculation =>
@@ -78,6 +89,8 @@ class CourseItem {
     List<CourseAssessmentComponent>? assessmentComponents,
     int? termId,
     bool? isArchived,
+    Object? colorValue = _sentinel,
+    Object? iconKey = _sentinel,
   }) {
     return CourseItem(
       id: id ?? this.id,
@@ -90,6 +103,12 @@ class CourseItem {
       assessmentComponents: assessmentComponents ?? this.assessmentComponents,
       termId: termId ?? this.termId,
       isArchived: isArchived ?? this.isArchived,
+      colorValue: identical(colorValue, _sentinel)
+          ? this.colorValue
+          : colorValue as int?,
+      iconKey: identical(iconKey, _sentinel)
+          ? this.iconKey
+          : iconKey as String?,
     );
   }
 }

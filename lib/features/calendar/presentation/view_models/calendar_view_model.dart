@@ -59,12 +59,14 @@ class CalendarViewModel extends ChangeNotifier {
     return scheduleRepository.getSchedulesForDay(date.weekday);
   }
 
-  /// Daftar tugas kuliah yang memiliki tenggat pada tanggal tersebut (berdasarkan waktu lokal).
+  /// Daftar tugas yang memiliki tenggat pada tanggal tersebut (berdasarkan waktu lokal).
   List<AssignmentItem> getAssignmentsForDate(DateTime date) {
     return taskRepository
         .getAllAssignments()
         .where((item) {
-          final dueLocal = item.dueDate.toLocal();
+          final due = item.dueDate;
+          if (due == null) return false;
+          final dueLocal = due.toLocal();
           return dueLocal.year == date.year &&
               dueLocal.month == date.month &&
               dueLocal.day == date.day;

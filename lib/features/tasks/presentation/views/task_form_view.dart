@@ -31,8 +31,8 @@ class _TaskFormViewState extends State<TaskFormView> {
   final _notesController = TextEditingController();
 
   late List<CourseItem> _courses;
-  late String _selectedCourseId;
-  late DateTime _selectedDueDate;
+  String? _selectedCourseId;
+  DateTime? _selectedDueDate;
   late AssignmentPriority _selectedPriority;
   AssignmentItem? _editingItem;
 
@@ -48,11 +48,16 @@ class _TaskFormViewState extends State<TaskFormView> {
     if (_editingItem != null) {
       _titleController.text = _editingItem!.title;
       _notesController.text = _editingItem!.notes;
-      _selectedCourseId = _editingItem!.courseId;
+      final existingCourseId = _editingItem!.courseId;
+      _selectedCourseId =
+          existingCourseId != null &&
+              _courses.any((c) => c.id == existingCourseId)
+          ? existingCourseId
+          : null;
       _selectedDueDate = _editingItem!.dueDate;
       _selectedPriority = _editingItem!.priority;
     } else {
-      _selectedCourseId = _courses.isNotEmpty ? _courses.first.id : '';
+      _selectedCourseId = _courses.isNotEmpty ? _courses.first.id : null;
       final now = DateTime.now();
       _selectedDueDate = DateTime(now.year, now.month, now.day + 2, 23, 59);
       _selectedPriority = AssignmentPriority.medium;
@@ -67,9 +72,12 @@ class _TaskFormViewState extends State<TaskFormView> {
   }
 
   Future<void> _pickDueDate() async {
+    final now = DateTime.now();
+    final base =
+        _selectedDueDate ?? DateTime(now.year, now.month, now.day, 23, 59);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDueDate,
+      initialDate: base,
       firstDate: DateTime(2024),
       lastDate: DateTime(2030),
     );
@@ -79,26 +87,26 @@ class _TaskFormViewState extends State<TaskFormView> {
         picked.year,
         picked.month,
         picked.day,
-        _selectedDueDate.hour,
-        _selectedDueDate.minute,
+        base.hour,
+        base.minute,
       );
     });
   }
 
   Future<void> _pickDueTime() async {
+    final now = DateTime.now();
+    final base =
+        _selectedDueDate ?? DateTime(now.year, now.month, now.day, 23, 59);
     final pickedTime = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay(
-        hour: _selectedDueDate.hour,
-        minute: _selectedDueDate.minute,
-      ),
+      initialTime: TimeOfDay(hour: base.hour, minute: base.minute),
     );
     if (pickedTime == null) return;
     setState(() {
       _selectedDueDate = DateTime(
-        _selectedDueDate.year,
-        _selectedDueDate.month,
-        _selectedDueDate.day,
+        base.year,
+        base.month,
+        base.day,
         pickedTime.hour,
         pickedTime.minute,
       );
@@ -108,49 +116,53 @@ class _TaskFormViewState extends State<TaskFormView> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Tidak dapat menyimpan tugas: Belum ada mata kuliah aktif.',
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
+    CourseItem? selectedCourse;
+    if (_selectedCourseId != null) {
+      for (final course in _courses) {
+        if (course.id == _selectedCourseId) {
+          selectedCourse = course;
+          break;
+        }
+      }
     }
-
-    final selectedCourse = _courses.firstWhere(
-      (c) => c.id == _selectedCourseId,
-      orElse: () => _courses.first,
-    );
     final tasksVm = context.read<TasksViewModel>();
 
+    final bool saved;
     if (_editingItem != null) {
-      await tasksVm.saveEditedAssignment(
+      saved = await tasksVm.saveEditedAssignment(
         _editingItem!.copyWith(
           title: _titleController.text.trim(),
-          courseId: selectedCourse.id,
-          courseName: selectedCourse.name,
-          courseCode: selectedCourse.code,
+          courseId: selectedCourse?.id,
+          courseName: selectedCourse?.name ?? '',
+          courseCode: selectedCourse?.code ?? '',
           dueDate: _selectedDueDate,
           priority: _selectedPriority,
           notes: _notesController.text.trim(),
         ),
       );
     } else {
-      await tasksVm.saveNewAssignment(
+      final created = await tasksVm.saveNewAssignment(
         title: _titleController.text.trim(),
-        courseId: selectedCourse.id,
-        courseName: selectedCourse.name,
-        courseCode: selectedCourse.code,
+        courseId: selectedCourse?.id,
+        courseName: selectedCourse?.name ?? '',
+        courseCode: selectedCourse?.code ?? '',
         dueDate: _selectedDueDate,
         priority: _selectedPriority,
         notes: _notesController.text.trim(),
       );
+      saved = created != null;
     }
 
     if (mounted) {
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tasksVm.errorMessage ?? 'Gagal menyimpan tugas.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -280,37 +292,34 @@ class _TaskFormViewState extends State<TaskFormView> {
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  const Text('Mata Kuliah', style: AppTextStyles.labelLarge),
+                  const Text(
+                    'Mata Kuliah (Opsional)',
+                    style: AppTextStyles.labelLarge,
+                  ),
                   const SizedBox(height: AppSpacing.xs),
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedCourseId.isNotEmpty
-                        ? _selectedCourseId
-                        : null,
+                  DropdownButtonFormField<String?>(
+                    initialValue: _selectedCourseId,
                     isExpanded: true,
                     decoration: const InputDecoration(
-                      hintText: 'Pilih mata kuliah aktif',
+                      hintText: 'Pilih mata kuliah atau tugas pribadi',
                     ),
-                    items: _courses
-                        .map(
-                          (course) => DropdownMenuItem(
-                            value: course.id,
-                            child: Text(
-                              '${course.code} — ${course.name}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Pribadi / Tanpa Mata Kuliah'),
+                      ),
+                      ..._courses.map(
+                        (course) => DropdownMenuItem<String?>(
+                          value: course.id,
+                          child: Text(
+                            '${course.code} — ${course.name}',
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        )
-                        .toList(),
-                    validator: (val) {
-                      if (val == null || val.isEmpty) {
-                        return 'Pilih mata kuliah untuk tugas ini.';
-                      }
-                      return null;
-                    },
+                        ),
+                      ),
+                    ],
                     onChanged: (value) {
-                      if (value != null) {
-                        setState(() => _selectedCourseId = value);
-                      }
+                      setState(() => _selectedCourseId = value);
                     },
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -333,7 +342,9 @@ class _TaskFormViewState extends State<TaskFormView> {
                               style: AppTextStyles.bodySmall,
                             ),
                             subtitle: Text(
-                              DateFormatter.shortDate(_selectedDueDate),
+                              _selectedDueDate != null
+                                  ? DateFormatter.shortDate(_selectedDueDate!)
+                                  : 'Tanpa tenggat',
                               style: AppTextStyles.labelMedium,
                             ),
                             onTap: _pickDueDate,
@@ -355,7 +366,9 @@ class _TaskFormViewState extends State<TaskFormView> {
                               style: AppTextStyles.bodySmall,
                             ),
                             subtitle: Text(
-                              DateFormatter.timeOnly(_selectedDueDate),
+                              _selectedDueDate != null
+                                  ? DateFormatter.timeOnly(_selectedDueDate!)
+                                  : '-',
                               style: AppTextStyles.labelMedium,
                             ),
                             onTap: _pickDueTime,
@@ -399,7 +412,7 @@ class _TaskFormViewState extends State<TaskFormView> {
                   const SizedBox(height: AppSpacing.lg),
 
                   FilledButton(
-                    onPressed: _courses.isEmpty ? null : _submit,
+                    onPressed: _submit,
                     child: Text(
                       widget.isEditMode ? 'Simpan Perubahan' : 'Simpan Tugas',
                     ),

@@ -183,9 +183,7 @@ class TaskDetailView extends StatelessWidget {
                         const SizedBox(width: AppSpacing.xxs),
                         Expanded(
                           child: Text(
-                            task.courseCode.isNotEmpty
-                                ? '${task.courseCode} — ${task.courseName}'
-                                : task.courseName,
+                            task.displayContext,
                             style: AppTextStyles.labelLarge.copyWith(
                               color: AppColors.secondaryTeal,
                             ),
@@ -223,7 +221,11 @@ class TaskDetailView extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                DateFormatter.fullDateWithTime(task.dueDate),
+                                task.dueDate != null
+                                    ? DateFormatter.fullDateWithTime(
+                                        task.dueDate!,
+                                      )
+                                    : 'Tanpa tenggat waktu',
                                 style: AppTextStyles.bodyMedium.copyWith(
                                   fontWeight: FontWeight.w600,
                                   color: status == AssignmentStatus.overdue
@@ -233,7 +235,9 @@ class TaskDetailView extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${task.remainingTimeText(now)} • Berdasarkan waktu lokal',
+                                task.dueDate != null
+                                    ? '${task.remainingTimeText(now)} • Berdasarkan waktu lokal'
+                                    : 'Tidak memiliki batas waktu pengumpulan',
                                 style: AppTextStyles.bodySmall.copyWith(
                                   color: status == AssignmentStatus.overdue
                                       ? AppColors.error

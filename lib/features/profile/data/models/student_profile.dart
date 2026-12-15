@@ -1,10 +1,14 @@
-/// Model profil mahasiswa dan preferensi lokal RuangRencana.
+const Object _sentinel = Object();
+
+/// Model profil mahasiswa dan preferensi lokal RuangRencana (skema v2).
 class StudentProfile {
   const StudentProfile({
     this.id,
     required this.fullName,
+    this.nickname = '',
     required this.studentId,
     required this.email,
+    this.avatarColor,
     required this.university,
     required this.studyProgram,
     required this.academicYear,
@@ -17,15 +21,23 @@ class StudentProfile {
   final int? id;
   final String fullName;
 
+  /// Nama panggilan untuk sapaan Beranda; jika kosong memakai kata pertama [fullName].
+  final String nickname;
+
   /// Nomor induk (NIM) mahasiswa di perangkat lokal.
   final String studentId;
   final String email;
+
+  /// Warna latar avatar inisial pilihan pengguna (nullable = pakai aksen tema).
+  final int? avatarColor;
   final String university;
   final String studyProgram;
+
+  /// Tahun akademik & label semester aktif (dibaca read-only dari Manajemen Semester).
   final String academicYear;
   final String activeSemesterLabel;
 
-  // Preferensi notifikasi lokal
+  // Preferensi notifikasi lokal (tetap tersedia untuk kompatibilitas sebelum migrasi penuh ke SettingsRepository)
   final bool notifyClassReminder;
   final bool notifyDeadlineReminder;
   final bool notifyWeeklySummary;
@@ -36,11 +48,20 @@ class StudentProfile {
     return trimmed.split(RegExp(r'\s+')).first;
   }
 
+  /// Nama panggilan efektif untuk sapaan personal.
+  String get displayNickname {
+    final trimmed = nickname.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return firstName;
+  }
+
   StudentProfile copyWith({
-    int? id,
+    Object? id = _sentinel,
     String? fullName,
+    String? nickname,
     String? studentId,
     String? email,
+    Object? avatarColor = _sentinel,
     String? university,
     String? studyProgram,
     String? academicYear,
@@ -50,10 +71,14 @@ class StudentProfile {
     bool? notifyWeeklySummary,
   }) {
     return StudentProfile(
-      id: id ?? this.id,
+      id: identical(id, _sentinel) ? this.id : id as int?,
       fullName: fullName ?? this.fullName,
+      nickname: nickname ?? this.nickname,
       studentId: studentId ?? this.studentId,
       email: email ?? this.email,
+      avatarColor: identical(avatarColor, _sentinel)
+          ? this.avatarColor
+          : avatarColor as int?,
       university: university ?? this.university,
       studyProgram: studyProgram ?? this.studyProgram,
       academicYear: academicYear ?? this.academicYear,

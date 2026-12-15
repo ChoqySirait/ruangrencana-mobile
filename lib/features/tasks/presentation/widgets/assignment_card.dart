@@ -80,9 +80,7 @@ class AssignmentCard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
-                      item.courseCode.isNotEmpty
-                          ? '${item.courseCode} — ${item.courseName}'
-                          : item.courseName,
+                      item.displayContext,
                       style: AppTextStyles.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -100,7 +98,9 @@ class AssignmentCard extends StatelessWidget {
                         const SizedBox(width: AppSpacing.xxs),
                         Expanded(
                           child: Text(
-                            '${DateFormatter.shortDateWithTime(item.dueDate)} • ${DateFormatter.relativeDeadlineLabel(item.dueDate, now)}',
+                            item.dueDate != null
+                                ? '${DateFormatter.shortDateWithTime(item.dueDate!)} • ${DateFormatter.relativeDeadlineLabel(item.dueDate!, now)}'
+                                : 'Tanpa tenggat',
                             style: AppTextStyles.bodySmall.copyWith(
                               color: status == AssignmentStatus.overdue
                                   ? AppColors.error

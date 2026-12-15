@@ -4,8 +4,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../errors/app_failure.dart';
+import 'base_data_seeder.dart';
 import 'database_migrations.dart';
 import 'database_schema.dart';
+import 'migrations/migration_v1_to_v2.dart';
 
 /// Pengelola koneksi, inisialisasi, dan transaksi database SQLite RuangRencana.
 class AppDatabase {
@@ -13,7 +15,9 @@ class AppDatabase {
     DatabaseFactory? databaseFactory,
     DatabaseMigrationManager? migrationManager,
   }) : _databaseFactory = databaseFactory ?? sqfliteDatabaseFactory,
-       _migrationManager = migrationManager ?? DatabaseMigrationManager();
+       _migrationManager =
+           migrationManager ??
+           DatabaseMigrationManager(const [MigrationV1ToV2()]);
 
   static AppDatabase? _instance;
 
@@ -64,7 +68,8 @@ class AppDatabase {
             await db.execute('PRAGMA foreign_keys = ON;');
           },
           onCreate: (db, version) async {
-            await _createSchemaV1(db);
+            await _createSchemaV2(db);
+            await BaseDataSeeder.ensureBaseData(db);
           },
           onUpgrade: (db, oldVersion, newVersion) async {
             await _migrationManager.executeMigrations(
@@ -109,8 +114,8 @@ class AppDatabase {
     }
   }
 
-  /// Mengeksekusi seluruh skrip pembuatan tabel dan indeks versi 1.
-  Future<void> _createSchemaV1(DatabaseExecutor db) async {
+  /// Mengeksekusi seluruh skrip pembuatan tabel dan indeks versi 2.
+  Future<void> _createSchemaV2(DatabaseExecutor db) async {
     for (final sql in DatabaseSchema.createTableStatements) {
       await db.execute(sql);
     }

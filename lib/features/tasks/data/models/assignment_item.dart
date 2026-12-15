@@ -1,4 +1,8 @@
-/// Tingkat prioritas tugas kuliah.
+import 'assignment_subtask_item.dart';
+
+const Object _sentinel = Object();
+
+/// Tingkat prioritas tugas.
 enum AssignmentPriority {
   low('Rendah'),
   medium('Sedang'),
@@ -15,7 +19,7 @@ enum AssignmentPriority {
   };
 }
 
-/// Status tugas yang digunakan untuk tampilan maupun filter.
+/// Status tugas yang dihitung secara dinamis untuk tampilan maupun filter.
 enum AssignmentStatus {
   upcoming('Mendatang'),
   overdue('Terlambat'),
@@ -38,7 +42,7 @@ enum AssignmentFilter {
   final String label;
 }
 
-/// Opsi pengurutan daftar tugas kuliah.
+/// Opsi pengurutan daftar tugas.
 enum AssignmentSort {
   dueSoonest('Tenggat Terdekat'),
   priorityHighest('Prioritas Tertinggi'),
@@ -50,18 +54,26 @@ enum AssignmentSort {
   final String label;
 }
 
-/// Model data tugas akademik.
+/// Model data tugas akademik maupun pribadi (skema v2).
 class AssignmentItem {
   const AssignmentItem({
     required this.id,
     required this.title,
-    required this.courseId,
-    required this.courseName,
-    required this.dueDate,
-    required this.priority,
+    this.courseId,
+    this.courseName = '',
     this.courseCode = '',
+    this.courseColorValue,
+    this.categoryId,
+    this.categoryName,
+    this.categoryColorValue,
+    this.dueDate,
+    required this.priority,
     this.isCompleted = false,
     this.notes = '',
+    this.subtasks = const [],
+    this.reminderOffsets = const [],
+    this.recurrenceRule,
+    this.recurrenceParentId,
     this.createdAt,
     this.updatedAt,
     this.completedAt,
@@ -69,42 +81,77 @@ class AssignmentItem {
 
   final String id;
   final String title;
-  final String courseId;
+
+  /// ID mata kuliah terkait; `null` berarti tugas pribadi / non-mata kuliah.
+  final String? courseId;
   final String courseName;
   final String courseCode;
-  final DateTime dueDate;
+  final int? courseColorValue;
+
+  final int? categoryId;
+  final String? categoryName;
+  final int? categoryColorValue;
+
+  /// Tenggat tugas; `null` berarti tugas tanpa tenggat (tidak pernah terlambat).
+  final DateTime? dueDate;
   final AssignmentPriority priority;
   final bool isCompleted;
   final String notes;
+  final List<AssignmentSubtaskItem> subtasks;
+
+  /// Daftar offset pengingat dalam menit sebelum [dueDate].
+  final List<int> reminderOffsets;
+  final TaskRecurrenceRule? recurrenceRule;
+  final String? recurrenceParentId;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final DateTime? completedAt;
+
+  /// Bernilai `true` apabila tugas tidak terikat mata kuliah mana pun.
+  bool get isPersonal => courseId == null;
+
+  /// Label konteks singkat (kode + nama matkul, nama kategori, atau "Pribadi").
+  String get displayContext {
+    if (!isPersonal) {
+      if (courseCode.isNotEmpty && courseName.isNotEmpty) {
+        return '$courseCode — $courseName';
+      }
+      if (courseName.isNotEmpty) return courseName;
+      if (courseCode.isNotEmpty) return courseCode;
+    }
+    if (categoryName != null && categoryName!.trim().isNotEmpty) {
+      return categoryName!.trim();
+    }
+    return 'Pribadi';
+  }
 
   AssignmentStatus statusAt(DateTime reference) {
     if (isCompleted) {
       return AssignmentStatus.completed;
     }
-    if (dueDate.toUtc().isBefore(reference.toUtc())) {
+    final due = dueDate;
+    if (due != null && due.toUtc().isBefore(reference.toUtc())) {
       return AssignmentStatus.overdue;
     }
     return AssignmentStatus.upcoming;
   }
 
   bool isOverdueAt(DateTime reference) {
-    return !isCompleted && dueDate.toUtc().isBefore(reference.toUtc());
+    final due = dueDate;
+    return !isCompleted &&
+        due != null &&
+        due.toUtc().isBefore(reference.toUtc());
   }
 
-  /// Menandai tugas sebagai mendesak jika belum selesai dan terlambat atau
-  /// tenggatnya dalam 48 jam ke depan.
-  bool isUrgentAt(DateTime reference) {
-    if (isCompleted) {
+  /// Menandai tugas sebagai mendesak jika belum selesai, memiliki tenggat,
+  /// dan terlambat atau tenggatnya dalam [thresholdHours] jam ke depan.
+  bool isUrgentAt(DateTime reference, {int thresholdHours = 48}) {
+    final due = dueDate;
+    if (isCompleted || due == null) {
       return false;
     }
-    final hoursRemaining = dueDate
-        .toUtc()
-        .difference(reference.toUtc())
-        .inHours;
-    return hoursRemaining <= 48;
+    final hoursRemaining = due.toUtc().difference(reference.toUtc()).inHours;
+    return hoursRemaining <= thresholdHours;
   }
 
   AssignmentStatus get status => statusAt(DateTime.now());
@@ -113,62 +160,103 @@ class AssignmentItem {
 
   /// Teks keterangan tenggat waktu relatif dalam bahasa Indonesia.
   String remainingTimeText([DateTime? referenceTime]) {
-    final now = referenceTime ?? DateTime.now();
     if (isCompleted) return 'Selesai';
+    final due = dueDate;
+    if (due == null) return 'Tanpa tenggat';
 
-    final diff = dueDate.toUtc().difference(now.toUtc());
+    final now = referenceTime ?? DateTime.now();
+    final diff = due.toUtc().difference(now.toUtc());
     if (diff.isNegative) {
-      final daysPast = (-diff.inDays);
+      final daysPast = -diff.inDays;
       if (daysPast > 0) {
         return 'Terlambat $daysPast hari';
       }
-      final hoursPast = (-diff.inHours);
+      final hoursPast = -diff.inHours;
       if (hoursPast > 0) {
         return 'Terlambat $hoursPast jam';
       }
       return 'Terlambat baru saja';
-    } else {
-      if (diff.inDays > 1) {
-        return '${diff.inDays} hari lagi';
-      } else if (diff.inDays == 1) {
-        return 'Besok';
-      } else if (diff.inHours > 0) {
-        return '${diff.inHours} jam lagi';
-      } else if (diff.inMinutes > 0) {
-        return '${diff.inMinutes} menit lagi';
-      } else {
-        return 'Segera';
-      }
     }
+    if (diff.inDays > 1) {
+      return '${diff.inDays} hari lagi';
+    }
+    if (diff.inDays == 1) {
+      return 'Besok';
+    }
+    if (diff.inHours > 0) {
+      return '${diff.inHours} jam lagi';
+    }
+    if (diff.inMinutes > 0) {
+      return '${diff.inMinutes} menit lagi';
+    }
+    return 'Segera';
   }
 
   AssignmentItem copyWith({
     String? id,
     String? title,
-    String? courseId,
+    Object? courseId = _sentinel,
     String? courseName,
     String? courseCode,
-    DateTime? dueDate,
+    Object? courseColorValue = _sentinel,
+    Object? categoryId = _sentinel,
+    Object? categoryName = _sentinel,
+    Object? categoryColorValue = _sentinel,
+    Object? dueDate = _sentinel,
     AssignmentPriority? priority,
     bool? isCompleted,
     String? notes,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    DateTime? completedAt,
+    List<AssignmentSubtaskItem>? subtasks,
+    List<int>? reminderOffsets,
+    Object? recurrenceRule = _sentinel,
+    Object? recurrenceParentId = _sentinel,
+    Object? createdAt = _sentinel,
+    Object? updatedAt = _sentinel,
+    Object? completedAt = _sentinel,
   }) {
     return AssignmentItem(
       id: id ?? this.id,
       title: title ?? this.title,
-      courseId: courseId ?? this.courseId,
+      courseId: identical(courseId, _sentinel)
+          ? this.courseId
+          : courseId as String?,
       courseName: courseName ?? this.courseName,
       courseCode: courseCode ?? this.courseCode,
-      dueDate: dueDate ?? this.dueDate,
+      courseColorValue: identical(courseColorValue, _sentinel)
+          ? this.courseColorValue
+          : courseColorValue as int?,
+      categoryId: identical(categoryId, _sentinel)
+          ? this.categoryId
+          : categoryId as int?,
+      categoryName: identical(categoryName, _sentinel)
+          ? this.categoryName
+          : categoryName as String?,
+      categoryColorValue: identical(categoryColorValue, _sentinel)
+          ? this.categoryColorValue
+          : categoryColorValue as int?,
+      dueDate: identical(dueDate, _sentinel)
+          ? this.dueDate
+          : dueDate as DateTime?,
       priority: priority ?? this.priority,
       isCompleted: isCompleted ?? this.isCompleted,
       notes: notes ?? this.notes,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      completedAt: completedAt ?? this.completedAt,
+      subtasks: subtasks ?? this.subtasks,
+      reminderOffsets: reminderOffsets ?? this.reminderOffsets,
+      recurrenceRule: identical(recurrenceRule, _sentinel)
+          ? this.recurrenceRule
+          : recurrenceRule as TaskRecurrenceRule?,
+      recurrenceParentId: identical(recurrenceParentId, _sentinel)
+          ? this.recurrenceParentId
+          : recurrenceParentId as String?,
+      createdAt: identical(createdAt, _sentinel)
+          ? this.createdAt
+          : createdAt as DateTime?,
+      updatedAt: identical(updatedAt, _sentinel)
+          ? this.updatedAt
+          : updatedAt as DateTime?,
+      completedAt: identical(completedAt, _sentinel)
+          ? this.completedAt
+          : completedAt as DateTime?,
     );
   }
 }

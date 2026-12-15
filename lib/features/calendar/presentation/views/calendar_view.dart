@@ -505,7 +505,9 @@ class _CalendarViewContent extends StatelessWidget {
                   ),
                 ),
                 subtitle: Text(
-                  '${assignment.courseName} • Pk ${DateFormatter.timeOnly(assignment.dueDate)}',
+                  assignment.dueDate != null
+                      ? '${assignment.displayContext} • Pk ${DateFormatter.timeOnly(assignment.dueDate!)}'
+                      : assignment.displayContext,
                   style: AppTextStyles.bodySmall,
                 ),
                 trailing: InfoBadge(label: status.label, tone: statusTone),
