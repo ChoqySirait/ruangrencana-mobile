@@ -1,5 +1,7 @@
 import 'package:ruangrencana/core/database/app_database.dart';
 import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
+import 'package:ruangrencana/core/settings/settings_repository.dart';
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
 import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/features/academic/scales/data/models/grading_scale_item.dart';
@@ -106,14 +108,21 @@ class SqliteAcademicRepository implements AcademicRepository {
     TermRepository? termRepository,
     GradingScaleRepository? gradingScaleRepository,
     AcademicOverviewService? overviewService,
+    SettingsRepository? settingsRepository,
+    AppEventBus? eventBus,
     Clock clock = const SystemClock(),
   }) : termRepository =
            termRepository ??
-           SqliteTermRepository(appDatabase: appDatabase, clock: clock),
+           SqliteTermRepository(
+             appDatabase: appDatabase,
+             eventBus: eventBus,
+             clock: clock,
+           ),
        gradingScaleRepository =
            gradingScaleRepository ??
            SqliteGradingScaleRepository(
              appDatabase: appDatabase,
+             eventBus: eventBus,
              clock: clock,
            ) {
     this.overviewService =
@@ -123,6 +132,7 @@ class SqliteAcademicRepository implements AcademicRepository {
           termRepository: this.termRepository,
           gradingScaleRepository: this.gradingScaleRepository,
           courseRepository: courseRepository,
+          settingsRepository: settingsRepository,
         );
   }
 

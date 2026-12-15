@@ -1,4 +1,5 @@
 import '../../../../../core/errors/app_failure.dart';
+import '../../../../../core/events/app_event_bus.dart';
 import '../../../../../core/utils/academic_calculator.dart';
 import '../../../../../core/utils/clock.dart';
 import '../models/grading_scale_item.dart';
@@ -7,6 +8,7 @@ import 'grading_scale_repository.dart';
 /// Implementasi in-memory [GradingScaleRepository] untuk pengujian terisolasi.
 class InMemoryGradingScaleRepository implements GradingScaleRepository {
   InMemoryGradingScaleRepository({
+    this.eventBus,
     this.clock = const SystemClock(),
     this.isScaleInUse,
   }) {
@@ -80,6 +82,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
     GradeScaleRule(minScore: 0, maxScore: 44.99, letter: 'E', gradePoint: 0.00),
   ];
 
+  final AppEventBus? eventBus;
   final Clock clock;
   final bool Function(int scaleId)? isScaleInUse;
   final List<GradingScaleItem> _scales = [];
@@ -160,6 +163,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
         updatedAt: now,
       ),
     );
+    eventBus?.emit(const GradingScaleChanged());
     return newId;
   }
 
@@ -215,6 +219,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
       ranges: updatedRanges,
       updatedAt: clock.now(),
     );
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -229,6 +234,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
     for (var i = 0; i < _scales.length; i++) {
       _scales[i] = _scales[i].copyWith(isDefault: _scales[i].id == id);
     }
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -253,6 +259,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
       );
     }
     _scales.removeWhere((s) => s.id == id);
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -305,6 +312,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
       ranges: ranges,
       updatedAt: clock.now(),
     );
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -336,6 +344,7 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
       ranges: existing,
       updatedAt: clock.now(),
     );
+    eventBus?.emit(const GradingScaleChanged());
     return newRange.id;
   }
 
@@ -345,5 +354,6 @@ class InMemoryGradingScaleRepository implements GradingScaleRepository {
       final ranges = _scales[i].ranges.where((r) => r.id != rangeId).toList();
       _scales[i] = _scales[i].copyWith(ranges: ranges);
     }
+    eventBus?.emit(const GradingScaleChanged());
   }
 }

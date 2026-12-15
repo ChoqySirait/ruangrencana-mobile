@@ -1,5 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/errors/error_mapper.dart';
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
@@ -51,7 +53,7 @@ class GradingScaleFormViewModel extends ChangeNotifier {
     this.scaleId,
     this.onSaved,
   }) {
-    _init();
+    unawaited(_init());
   }
 
   final AcademicRepository repository;
@@ -102,7 +104,18 @@ class GradingScaleFormViewModel extends ChangeNotifier {
       }
       try {
         _affectedTerms = await repository.getTermsUsingScale(scaleId!);
-      } catch (_) {
+      } catch (e, st) {
+        AppLogger.warn(
+          'GradingScaleFormViewModel',
+          'Gagal memuat semester yang memakai skala $scaleId',
+          e,
+        );
+        AppLogger.error(
+          'GradingScaleFormViewModel',
+          'Detail error muat semester terdampak',
+          e,
+          st,
+        );
         _affectedTerms = const [];
       }
     } else {
@@ -355,11 +368,17 @@ class GradingScaleFormViewModel extends ChangeNotifier {
 
       if (onSaved != null) await onSaved!();
       return resultId;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      return null;
-    } catch (e) {
-      _errorMessage = 'Gagal menyimpan konfigurasi skala nilai: $e';
+    } catch (e, st) {
+      AppLogger.error(
+        'GradingScaleFormViewModel',
+        'Gagal menyimpan konfigurasi skala nilai',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menyimpan konfigurasi skala nilai. Periksa rentang lalu coba lagi.',
+      );
       return null;
     } finally {
       _isLoading = false;

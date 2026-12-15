@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../../core/utils/clock.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/date_picker_helper.dart';
 import '../../../courses/data/models/course_item.dart';
 import '../../../courses/data/repositories/course_repository.dart';
 import '../../data/models/assignment_item.dart';
@@ -58,7 +60,7 @@ class _TaskFormViewState extends State<TaskFormView> {
       _selectedPriority = _editingItem!.priority;
     } else {
       _selectedCourseId = _courses.isNotEmpty ? _courses.first.id : null;
-      final now = DateTime.now();
+      final now = context.read<Clock>().now();
       _selectedDueDate = DateTime(now.year, now.month, now.day + 2, 23, 59);
       _selectedPriority = AssignmentPriority.medium;
     }
@@ -72,14 +74,16 @@ class _TaskFormViewState extends State<TaskFormView> {
   }
 
   Future<void> _pickDueDate() async {
-    final now = DateTime.now();
+    final clock = context.read<Clock>();
+    final now = clock.now();
     final base =
         _selectedDueDate ?? DateTime(now.year, now.month, now.day, 23, 59);
+    final range = buildSafeDatePickerRange(initialDate: base, clock: clock);
     final picked = await showDatePicker(
       context: context,
-      initialDate: base,
-      firstDate: DateTime(2024),
-      lastDate: DateTime(2030),
+      initialDate: range.initialDate,
+      firstDate: range.firstDate,
+      lastDate: range.lastDate,
     );
     if (picked == null) return;
     setState(() {
@@ -94,7 +98,7 @@ class _TaskFormViewState extends State<TaskFormView> {
   }
 
   Future<void> _pickDueTime() async {
-    final now = DateTime.now();
+    final now = context.read<Clock>().now();
     final base =
         _selectedDueDate ?? DateTime(now.year, now.month, now.day, 23, 59);
     final pickedTime = await showTimePicker(
@@ -258,14 +262,14 @@ class _TaskFormViewState extends State<TaskFormView> {
                           color: AppColors.error.withValues(alpha: 0.3),
                         ),
                       ),
-                      child: Row(
+                      child: const Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.warning_amber_rounded,
                             color: AppColors.error,
                           ),
-                          const SizedBox(width: AppSpacing.xs),
-                          const Expanded(
+                          SizedBox(width: AppSpacing.xs),
+                          Expanded(
                             child: Text(
                               'Belum ada mata kuliah aktif di semester ini. Buat mata kuliah terlebih dahulu.',
                               style: AppTextStyles.bodySmall,

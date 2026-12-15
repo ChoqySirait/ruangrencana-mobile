@@ -133,7 +133,7 @@ class GradeSimulatorViewModel extends ChangeNotifier {
     if (_targetIpk != null) {
       final targetIpkVal = _targetIpk!;
       if (_overview.activeSks <= 0) {
-        return TargetGpaRecommendation(
+        return const TargetGpaRecommendation(
           targetIps: 0.0,
           isAchievable: false,
           averageRequiredScore: 0.0,

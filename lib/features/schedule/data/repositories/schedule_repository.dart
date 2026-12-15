@@ -1,6 +1,7 @@
 import 'package:ruangrencana/core/database/app_database.dart';
 import 'package:ruangrencana/core/database/database_schema.dart';
 import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/core/utils/entity_id.dart';
 
@@ -45,10 +46,12 @@ abstract class ScheduleRepository {
 class SqliteScheduleRepository implements ScheduleRepository {
   SqliteScheduleRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<ScheduleItem> _cachedSchedules = [];
 
@@ -222,6 +225,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     });
 
     await load();
+    eventBus?.emit(const SchedulesChanged());
     return id;
   }
 
@@ -258,6 +262,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     );
 
     await load();
+    eventBus?.emit(const SchedulesChanged());
   }
 
   @override
@@ -269,6 +274,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
       whereArgs: [scheduleId],
     );
     await load();
+    eventBus?.emit(const SchedulesChanged());
   }
 
   void _validateScheduleInput({

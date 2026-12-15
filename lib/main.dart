@@ -1,81 +1,123 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
-import 'core/database/app_database.dart';
-import 'core/database/database_seeder.dart';
-import 'features/academic/grades/data/repositories/academic_repository.dart';
-import 'features/academic/scales/data/repositories/grading_scale_repository.dart';
-import 'features/academic/terms/data/repositories/term_repository.dart';
-import 'features/calendar/data/repositories/academic_event_repository.dart';
-import 'features/courses/data/repositories/assessment_component_repository.dart';
-import 'features/courses/data/repositories/course_repository.dart';
-import 'features/dashboard/data/repositories/dashboard_repository.dart';
-import 'features/profile/data/repositories/profile_repository.dart';
-import 'features/schedule/data/repositories/schedule_repository.dart';
-import 'features/tasks/data/repositories/task_category_repository.dart';
-import 'features/tasks/data/repositories/task_repository.dart';
+import 'app/theme/app_spacing.dart';
+import 'app/theme/app_theme.dart';
+import 'core/bootstrap/app_bootstrap.dart';
+import 'core/constants/app_constants.dart';
+import 'core/errors/error_mapper.dart';
 
 /// Titik masuk utama (entry point) aplikasi RuangRencana.
-void main() async {
+///
+/// Seluruh urutan pembukaan DB, migrasi, lokalisasi, settings, dan pemuatan
+/// repositori dijalankan satu kali melalui [AppBootstrap]. Bila gagal, aplikasi
+/// menampilkan layar pemulihan ramah dengan tombol "Coba lagi".
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const _BootstrapShell());
+}
 
-  // 1. Buka database SQLite lokal (skema v2) dan jalankan seeding idempotent sementara
-  final appDb = AppDatabase.instance;
-  final db = await appDb.open();
-  await DatabaseSeeder.seedIfNeeded(db);
+class _BootstrapShell extends StatefulWidget {
+  const _BootstrapShell();
 
-  // 2. Inisialisasi repositori berbasis SQLite
-  final assessmentComponentRepo = SqliteAssessmentComponentRepository(
-    appDatabase: appDb,
-  );
-  final courseRepo = SqliteCourseRepository(
-    appDatabase: appDb,
-    assessmentComponentRepository: assessmentComponentRepo,
-  );
-  final schedRepo = SqliteScheduleRepository(appDatabase: appDb);
-  final taskCategoryRepo = SqliteTaskCategoryRepository(appDatabase: appDb);
-  final taskRepo = SqliteTaskRepository(appDatabase: appDb);
-  final academicEventRepo = SqliteAcademicEventRepository(appDatabase: appDb);
-  final profileRepo = SqliteProfileRepository(appDatabase: appDb);
-  final termRepo = SqliteTermRepository(appDatabase: appDb);
-  final gradingScaleRepo = SqliteGradingScaleRepository(appDatabase: appDb);
-  final academicRepo = SqliteAcademicRepository(
-    appDatabase: appDb,
-    courseRepository: courseRepo,
-    termRepository: termRepo,
-    gradingScaleRepository: gradingScaleRepo,
-  );
+  @override
+  State<_BootstrapShell> createState() => _BootstrapShellState();
+}
 
-  // 3. Muat data awal ke memori repositori secara berurutan
-  await courseRepo.load();
-  await schedRepo.load();
-  await taskCategoryRepo.load();
-  await taskRepo.load();
-  await academicEventRepo.load();
-  await profileRepo.load();
-  await academicRepo.load();
+class _BootstrapShellState extends State<_BootstrapShell> {
+  AppBootstrapResult? _bootstrap;
+  String? _errorMessage;
+  bool _isLoading = true;
 
-  final dashboardRepo = DefaultDashboardRepository(
-    profileRepository: profileRepo,
-    scheduleRepository: schedRepo,
-    taskRepository: taskRepo,
-    academicRepository: academicRepo,
-  );
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_runBootstrap());
+  }
 
-  runApp(
-    RuangRencanaApp(
-      appDatabase: appDb,
-      courseRepository: courseRepo,
-      assessmentComponentRepository: assessmentComponentRepo,
-      scheduleRepository: schedRepo,
-      taskCategoryRepository: taskCategoryRepo,
-      taskRepository: taskRepo,
-      academicEventRepository: academicEventRepo,
-      profileRepository: profileRepo,
-      termRepository: termRepo,
-      gradingScaleRepository: gradingScaleRepo,
-      academicRepository: academicRepo,
-      dashboardRepository: dashboardRepo,
-    ),
-  );
+  Future<void> _runBootstrap() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await AppBootstrap.initialize();
+      if (!mounted) return;
+      setState(() {
+        _bootstrap = result;
+        _isLoading = false;
+      });
+    } catch (e, st) {
+      AppLogger.error('main', 'Bootstrap aplikasi gagal', e, st);
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = ErrorMapper.toUserMessage(
+          e,
+          fallback: 'Aplikasi gagal menyiapkan data lokal. Tekan Coba lagi untuk mengulang.',
+        );
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = _bootstrap;
+    if (ready != null) {
+      return RuangRencanaApp(bootstrap: ready);
+    }
+
+    return MaterialApp(
+      title: AppConstants.appName,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('id', 'ID')],
+      locale: const Locale('id', 'ID'),
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: _isLoading
+                  ? const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: AppSpacing.md),
+                        Text('Menyiapkan RuangRencana...'),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded, size: 48),
+                        const SizedBox(height: AppSpacing.md),
+                        const Text(
+                          'Gagal Membuka RuangRencana',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          _errorMessage ??
+                              'Terjadi kendala saat menyiapkan data lokal.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        FilledButton.icon(
+                          onPressed: _runBootstrap,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Coba lagi'),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/bootstrap/app_bootstrap.dart';
 import '../core/constants/app_constants.dart';
 import '../core/database/app_database.dart';
-import '../core/database/database_seeder.dart';
+import '../core/events/app_event_bus.dart';
+import '../core/lifecycle/day_ticker.dart';
+import '../core/settings/app_settings.dart';
+import '../core/settings/settings_repository.dart';
+import '../core/utils/clock.dart';
 import '../features/academic/grades/data/repositories/academic_repository.dart';
 import '../features/academic/grades/presentation/view_models/academic_view_model.dart';
 import '../features/academic/scales/data/repositories/grading_scale_repository.dart';
@@ -27,11 +34,16 @@ import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
 /// Root widget aplikasi RuangRencana yang menyusun dependency injection
-/// (Repository berbasis SQLite & ViewModel melalui Provider), tema Material 3, dan GoRouter.
+/// (Repository, Settings, EventBus, Clock, ViewModel), siklus hidup aplikasi,
+/// lokalisasi `id_ID`, tema Material 3, dan GoRouter.
 class RuangRencanaApp extends StatefulWidget {
   const RuangRencanaApp({
     this.initialLocation = '/beranda',
+    this.bootstrap,
     this.appDatabase,
+    this.clock,
+    this.eventBus,
+    this.settingsRepository,
     this.courseRepository,
     this.assessmentComponentRepository,
     this.scheduleRepository,
@@ -47,7 +59,11 @@ class RuangRencanaApp extends StatefulWidget {
   });
 
   final String initialLocation;
+  final AppBootstrapResult? bootstrap;
   final AppDatabase? appDatabase;
+  final Clock? clock;
+  final AppEventBus? eventBus;
+  final SettingsRepository? settingsRepository;
   final CourseRepository? courseRepository;
   final AssessmentComponentRepository? assessmentComponentRepository;
   final ScheduleRepository? scheduleRepository;
@@ -67,7 +83,14 @@ class RuangRencanaApp extends StatefulWidget {
 class _RuangRencanaAppState extends State<RuangRencanaApp> {
   late final GoRouter _router;
   late final AppDatabase _appDatabase;
+  late final Clock _clock;
+  late final AppEventBus _eventBus;
+  late final DayTicker _dayTicker;
+  late final bool _ownsEventBus;
+  late final bool _ownsSettingsRepo;
+  late final AppLifecycleListener _lifecycleListener;
 
+  late final SettingsRepository _settingsRepository;
   late final AssessmentComponentRepository _assessmentComponentRepository;
   late final CourseRepository _courseRepository;
   late final ScheduleRepository _scheduleRepository;
@@ -91,136 +114,169 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
   @override
   void initState() {
     super.initState();
+    final b = widget.bootstrap;
+
     _router = AppRouter.createRouter(initialLocation: widget.initialLocation);
-    _appDatabase = widget.appDatabase ?? AppDatabase.instance;
+    _appDatabase = widget.appDatabase ?? b?.appDatabase ?? AppDatabase.instance;
+    _clock = widget.clock ?? b?.clock ?? const SystemClock();
+
+    final providedBus = widget.eventBus ?? b?.eventBus;
+    _ownsEventBus = providedBus == null;
+    _eventBus = providedBus ?? AppEventBus();
+
+    _dayTicker = b?.dayTicker ?? DayTicker(eventBus: _eventBus, clock: _clock);
+
+    final providedSettings = widget.settingsRepository ?? b?.settingsRepository;
+    _ownsSettingsRepo = providedSettings == null;
+    _settingsRepository =
+        providedSettings ??
+        SqliteSettingsRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
 
     _assessmentComponentRepository =
         widget.assessmentComponentRepository ??
-        SqliteAssessmentComponentRepository(appDatabase: _appDatabase);
+        b?.assessmentComponentRepository ??
+        SqliteAssessmentComponentRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _courseRepository =
         widget.courseRepository ??
+        b?.courseRepository ??
         SqliteCourseRepository(
           appDatabase: _appDatabase,
           assessmentComponentRepository: _assessmentComponentRepository,
+          eventBus: _eventBus,
+          clock: _clock,
         );
     _scheduleRepository =
         widget.scheduleRepository ??
-        SqliteScheduleRepository(appDatabase: _appDatabase);
+        b?.scheduleRepository ??
+        SqliteScheduleRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _taskCategoryRepository =
         widget.taskCategoryRepository ??
-        SqliteTaskCategoryRepository(appDatabase: _appDatabase);
+        b?.taskCategoryRepository ??
+        SqliteTaskCategoryRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _taskRepository =
         widget.taskRepository ??
-        SqliteTaskRepository(appDatabase: _appDatabase);
+        b?.taskRepository ??
+        SqliteTaskRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _academicEventRepository =
         widget.academicEventRepository ??
-        SqliteAcademicEventRepository(appDatabase: _appDatabase);
+        b?.academicEventRepository ??
+        SqliteAcademicEventRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _profileRepository =
         widget.profileRepository ??
-        SqliteProfileRepository(appDatabase: _appDatabase);
+        b?.profileRepository ??
+        SqliteProfileRepository(
+          appDatabase: _appDatabase,
+          settingsRepository: _settingsRepository,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _termRepository =
         widget.termRepository ??
-        SqliteTermRepository(appDatabase: _appDatabase);
+        b?.termRepository ??
+        SqliteTermRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _gradingScaleRepository =
         widget.gradingScaleRepository ??
-        SqliteGradingScaleRepository(appDatabase: _appDatabase);
+        b?.gradingScaleRepository ??
+        SqliteGradingScaleRepository(
+          appDatabase: _appDatabase,
+          eventBus: _eventBus,
+          clock: _clock,
+        );
     _academicRepository =
         widget.academicRepository ??
+        b?.academicRepository ??
         SqliteAcademicRepository(
           appDatabase: _appDatabase,
           courseRepository: _courseRepository,
           termRepository: _termRepository,
           gradingScaleRepository: _gradingScaleRepository,
+          settingsRepository: _settingsRepository,
+          eventBus: _eventBus,
+          clock: _clock,
         );
-
     _dashboardRepository =
         widget.dashboardRepository ??
+        b?.dashboardRepository ??
         DefaultDashboardRepository(
           profileRepository: _profileRepository,
           scheduleRepository: _scheduleRepository,
           taskRepository: _taskRepository,
           academicRepository: _academicRepository,
+          settingsRepository: _settingsRepository,
+          clock: _clock,
         );
 
-    _dashboardViewModel = DashboardViewModel(repository: _dashboardRepository);
-    _scheduleViewModel = ScheduleViewModel(repository: _scheduleRepository);
+    _dashboardViewModel = DashboardViewModel(
+      repository: _dashboardRepository,
+      eventBus: _eventBus,
+      clock: _clock,
+    );
+    _scheduleViewModel = ScheduleViewModel(
+      repository: _scheduleRepository,
+      eventBus: _eventBus,
+      clock: _clock,
+    );
     _tasksViewModel = TasksViewModel(
       repository: _taskRepository,
-      onDataChanged: _dashboardViewModel.refresh,
+      eventBus: _eventBus,
+      clock: _clock,
     );
-    _academicViewModel = AcademicViewModel(repository: _academicRepository);
+    _academicViewModel = AcademicViewModel(
+      repository: _academicRepository,
+      eventBus: _eventBus,
+    );
     _profileViewModel = ProfileViewModel(
       repository: _profileRepository,
-      onProfileChanged: _dashboardViewModel.refresh,
+      eventBus: _eventBus,
     );
-
     _semesterViewModel = SemesterViewModel(
       repository: _academicRepository,
-      onActiveSemesterChanged: () async {
-        await _courseRepository.load();
-        await _scheduleRepository.load();
-        await _academicRepository.load();
-        await _profileRepository.load();
-        if (mounted) {
-          _academicViewModel.refresh();
-          _profileViewModel.refresh();
-          _dashboardViewModel.refresh();
-          await _scheduleViewModel.refresh();
-          await _coursesViewModel.loadCourses();
-        }
-      },
+      eventBus: _eventBus,
     );
-
     _coursesViewModel = CoursesViewModel(
       courseRepository: _courseRepository,
       academicRepository: _academicRepository,
-      onCoursesChanged: () async {
-        await _courseRepository.load();
-        await _scheduleRepository.load();
-        await _academicRepository.load();
-        await _taskRepository.load();
-        if (mounted) {
-          _academicViewModel.refresh();
-          _dashboardViewModel.refresh();
-          await _scheduleViewModel.refresh();
-          await _tasksViewModel.refresh();
-        }
-      },
+      eventBus: _eventBus,
     );
 
-    // Muat data awal jika repositori belum memiliki cache (akan digantikan AppBootstrap di Gelombang B)
-    if (_courseRepository.getActiveCourses().isEmpty) {
-      _loadInitialData();
-    }
-  }
-
-  Future<void> _loadInitialData() async {
-    try {
-      final db = await _appDatabase.database;
-      await DatabaseSeeder.seedIfNeeded(db);
-      await _courseRepository.load();
-      await _scheduleRepository.load();
-      await _taskCategoryRepository.load();
-      await _taskRepository.load();
-      await _academicEventRepository.load();
-      await _profileRepository.load();
-      await _academicRepository.load();
-      if (mounted) {
-        _dashboardViewModel.refresh();
-        await _scheduleViewModel.refresh();
-        await _tasksViewModel.refresh();
-        _academicViewModel.refresh();
-        _profileViewModel.refresh();
-        _semesterViewModel.refresh();
-        await _coursesViewModel.loadCourses();
-      }
-    } catch (_) {
-      // Abaikan jika database ditangani oleh pengujian secara manual
-    }
+    _dayTicker.start();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => _eventBus.emit(const AppResumed()),
+    );
   }
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
+    _dayTicker.dispose();
     _router.dispose();
     _dashboardViewModel.dispose();
     _scheduleViewModel.dispose();
@@ -229,6 +285,12 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     _profileViewModel.dispose();
     _semesterViewModel.dispose();
     _coursesViewModel.dispose();
+    if (_ownsSettingsRepo) {
+      unawaited(_settingsRepository.dispose());
+    }
+    if (_ownsEventBus) {
+      unawaited(_eventBus.dispose());
+    }
     super.dispose();
   }
 
@@ -237,6 +299,9 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     return MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: _appDatabase),
+        Provider<Clock>.value(value: _clock),
+        Provider<AppEventBus>.value(value: _eventBus),
+        Provider<SettingsRepository>.value(value: _settingsRepository),
         Provider<AssessmentComponentRepository>.value(
           value: _assessmentComponentRepository,
         ),
@@ -275,7 +340,26 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('id', 'ID')],
+        locale: const Locale('id', 'ID'),
         routerConfig: _router,
+        builder: (context, child) {
+          return StreamBuilder<AppSettings>(
+            stream: _settingsRepository.watch(),
+            initialData: _settingsRepository.current,
+            builder: (context, snapshot) {
+              final settings = snapshot.data ?? _settingsRepository.current;
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(
+                  alwaysUse24HourFormat: settings.use24HourFormat,
+                ),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+          );
+        },
       ),
     );
   }

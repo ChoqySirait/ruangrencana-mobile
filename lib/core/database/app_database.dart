@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../errors/app_failure.dart';
+import '../errors/error_mapper.dart';
 import 'base_data_seeder.dart';
 import 'database_migrations.dart';
 import 'database_schema.dart';
@@ -83,10 +84,11 @@ class AppDatabase {
 
       _database = db;
       return db;
-    } catch (e) {
+    } catch (e, st) {
       if (e is AppFailure) rethrow;
-      throw AppFailure(
-        'Gagal menginisialisasi database SQLite: $e',
+      AppLogger.error('AppDatabase', 'Gagal membuka database SQLite', e, st);
+      throw const AppFailure(
+        'Database aplikasi tidak dapat dibuka. Silakan coba lagi.',
         code: 'DB_OPEN_FAILED',
       );
     }
@@ -97,10 +99,11 @@ class AppDatabase {
     final db = await database;
     try {
       return await db.transaction<T>(action);
-    } catch (e) {
+    } catch (e, st) {
       if (e is AppFailure) rethrow;
-      throw AppFailure(
-        'Gagal mengeksekusi transaksi database: $e',
+      AppLogger.error('AppDatabase', 'Transaksi database gagal', e, st);
+      throw const AppFailure(
+        'Penyimpanan data gagal diselesaikan. Silakan coba lagi.',
         code: 'DB_TRANSACTION_FAILED',
       );
     }

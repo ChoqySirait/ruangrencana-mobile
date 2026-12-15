@@ -8,20 +8,18 @@
 
 ## Status Proyek
 
-Saat ini proyek telah menyelesaikan **Tahap 1 — Implementasi Basis Data SQLite & Persistensi Repositori** serta **Tahap 1.1 — Audit Basis Data & Penyempurnaan Integritas Data Akademik**:
+Saat ini proyek telah menyelesaikan **Fase 1 (F01) — Fondasi Teknis V2** di atas implementasi basis data SQLite v1:
 
 - Fondasi proyek Flutter (Android-first) dengan arsitektur **MVVM** dan struktur *feature-first*.
-- Sistem desain **Material Design 3** (Mode Terang) dengan token warna, tipografi, dan spasi 8-poin terpusat.
-- Navigasi lima halaman utama persisten menggunakan **GoRouter** (`StatefulShellRoute`) beserta rute sekunder (Detail Mata Kuliah, Tambah/Ubah/Hapus Tugas, Simulasi Nilai).
-- Lapisan basis data relasional **SQLite** (`sqflite`) dengan 10 tabel ternormalisasi, penegakan *foreign key*, transaksi atomik, 13 indeks query, serta manajer migrasi skema (`DatabaseMigrationManager`).
-- Repositori terintegrasi penuh ke SQLite (`SqliteProfileRepository`, `SqliteCourseRepository`, `SqliteScheduleRepository`, `SqliteTaskRepository`, `SqliteAcademicRepository`) dengan strategi *cache-backed / offline-first*.
-- Sumber data riwayat akademik relasional murni: `academic_terms` dan `courses` menjadi otoritas tunggal riwayat nilai tanpa duplikasi di `app_preferences`.
-- Strategi *seeding* awal *idempotent* (`DatabaseSeeder`) dengan identitas demonstrasi fiktif yang konsisten (`Mahasiswa Demo`, `DEMO-001`).
-- Perlindungan terhadap penghapusan riwayat akademik (`getDependentStats`, blokir penghapusan mata kuliah berpenilaian tanpa konfirmasi paksa, dan rekomendasi pengarsipan).
-- Validasi ketat skala penilaian (`validateGradingScale`: anti-overlap, deteksi celah cakupan nilai, dukungan nilai 100.0, dan pembulatan ambang).
-- Konsistensi zona waktu (penyimpanan ISO 8601 UTC di database dan konversi waktu lokal di tampilan).
+- Sistem desain **Material Design 3** (Mode Terang; perluasan tema gelap & aksen dijadwalkan di F02).
+- Navigasi lima halaman utama persisten menggunakan **GoRouter** (`StatefulShellRoute`) beserta rute sekunder (Kalender, Mata Kuliah, Detail Mata Kuliah, Tambah/Detail/Ubah Tugas, Semester, Skala Nilai, Simulasi Nilai).
+- Lapisan basis data relasional **SQLite Skema V2** (`sqflite`) dengan **14 tabel** ternormalisasi, **20 indeks** query, penegakan *foreign key*, transaksi atomik, DDL V1 beku (`DatabaseSchemaV1`), serta migrasi `MigrationV1ToV2` (termasuk *table rebuild* `assignments` dengan `course_id` dan `due_at` nullable serta verifikasi `PRAGMA foreign_key_check`).
+- Repositori terintegrasi penuh ke SQLite dengan pemecahan tanggung jawab (`TermRepository`, `GradingScaleRepository`, `AcademicOverviewService`, `AssessmentComponentRepository`, `TaskCategoryRepository`, `AcademicEventRepository`, `CourseRepository`, `ScheduleRepository`, `TaskRepository`, `ProfileRepository`, `SettingsRepository`) dan strategi *cache-backed / offline-first*.
+- `SettingsRepository` bertipe (`AppSettings`) di atas `app_preferences` dengan migrasi otomatis preferensi lama dan pemulihan nilai JSON rusak.
+- Sinkronisasi lintas fitur melalui `AppEventBus`, deteksi pergantian hari & *app resume* melalui `DayTicker` dan `AppLifecycleListener`, serta abstraksi `Clock`.
+- Jalur inisialisasi tunggal `AppBootstrap` dengan layar pemulihan ramah ("Coba lagi"), pemetaan error terpusat (`ErrorMapper` & `AppLogger`), serta pemisahan `BaseDataSeeder` (data wajib non-pribadi) dan `DemoDataSeeder` (eksplisit, tidak berjalan otomatis).
+- Lokalisasi penuh `id_ID` (`intl` + `GlobalMaterialLocalizations.delegates` dari `material_ui`), dukungan format 12/24 jam, dan rentang *date picker* dinamis yang aman.
 - Perhitungan akademik murni terpisah di `AcademicCalculator` (provisional grade, kesiapan final grade, IPS/IPK dinamis, isolasi simulasi nilai).
-- Pengujian komprehensif mencakup *unit test* kalkulator, *database schema test*, *repository persistence lifecycle test*, dan *widget test* pada viewport `393 × 852 px`.
 
 ---
 
@@ -35,8 +33,9 @@ Saat ini proyek telah menyelesaikan **Tahap 1 — Implementasi Basis Data SQLite
 | Arsitektur | MVVM (*feature-first*) + Repository Pattern |
 | State Management | `provider` (`ChangeNotifier`) |
 | Navigasi | `go_router` (`StatefulShellRoute.indexedStack`) |
-| Persistensi Lokal | SQLite melalui `sqflite` & `path` |
-| Pengujian Database Lokal | `sqflite_common_ffi` (eksekusi pengujian di lingkungan Windows) |
+| Persistensi Lokal | SQLite melalui `sqflite` & `path` (Skema V2) |
+| Lokalisasi & Format | `flutter_localizations` + `intl` (`id_ID`) |
+| Pengujian Database Lokal | `sqflite_common_ffi` (diperbarui terpusat di Fase 11) |
 
 ---
 
@@ -44,23 +43,31 @@ Saat ini proyek telah menyelesaikan **Tahap 1 — Implementasi Basis Data SQLite
 
 ```text
 lib/
-├── main.dart                     # Entry point aplikasi
+├── main.dart                     # Entry point & _BootstrapShell (pemulihan error)
 ├── app/
-│   ├── app.dart                  # Root widget, Provider DI, Theme, GoRouter
+│   ├── app.dart                  # Root widget, Provider DI, AppLifecycle, DayTicker, Lokalisasi
 │   ├── router/app_router.dart    # Definisi rute utama & sekunder
 │   └── theme/                    # Token warna, spasi, tipografi, ThemeData
 ├── core/
+│   ├── bootstrap/                # AppBootstrap (jalur inisialisasi tunggal)
 │   ├── constants/                # Konstanta global aplikasi
-│   ├── errors/                   # Kontrak error domain (AppFailure)
-│   ├── utils/                    # Kalkulator akademik & pemformat tanggal ID
+│   ├── database/                 # AppDatabase, Skema V2, V1 beku, migrasi, Base & Demo Seeder
+│   ├── errors/                   # AppFailure, ErrorMapper, AppLogger
+│   ├── events/                   # AppEventBus (sinkronisasi lintas fitur)
+│   ├── lifecycle/                # DayTicker (deteksi ganti hari)
+│   ├── settings/                 # AppSettings & SettingsRepository bertipe
+│   ├── utils/                    # AcademicCalculator, Clock, EntityId, DateFormatter (intl), DatePickerHelper
 │   └── widgets/                  # Widget presentasi bersama (shell, badge, kartu)
 └── features/
     ├── dashboard/                # Beranda
     ├── schedule/                 # Jadwal kuliah mingguan
-    ├── tasks/                    # Daftar tugas, filter, tambah/ubah tugas
-    ├── courses/                  # Model mata kuliah & detail mata kuliah
+    ├── calendar/                 # Kalender bulanan & agenda akademik
+    ├── tasks/                    # Daftar tugas, kategori, detail, tambah/ubah tugas
+    ├── courses/                  # Mata kuliah, komponen nilai, dan detail mata kuliah
     ├── academic/
-    │   ├── grades/               # Ringkasan IPS, IPK, nilai mata kuliah
+    │   ├── terms/                # Manajemen semester (TermRepository)
+    │   ├── scales/               # Manajemen skala nilai (GradingScaleRepository)
+    │   ├── grades/               # Agregasi IPS/IPK & overview akademik
     │   └── simulator/            # Simulasi nilai hipotetis (terpisah dari data asli)
     └── profile/                  # Profil mahasiswa & preferensi
 ```

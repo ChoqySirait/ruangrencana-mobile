@@ -6,6 +6,8 @@ import '../../../../app/router/app_router.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../../core/events/app_event_bus.dart';
+import '../../../../core/utils/clock.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/info_badge.dart';
 import '../../../schedule/data/repositories/schedule_repository.dart';
@@ -24,6 +26,8 @@ class CalendarView extends StatelessWidget {
       create: (ctx) => CalendarViewModel(
         taskRepository: ctx.read<TaskRepository>(),
         scheduleRepository: ctx.read<ScheduleRepository>(),
+        eventBus: ctx.read<AppEventBus>(),
+        clock: ctx.read<Clock>(),
       ),
       child: const _CalendarViewContent(),
     );
@@ -192,7 +196,7 @@ class _CalendarViewContent extends StatelessWidget {
     // Total sel: kelipatan 7
     final totalCells = ((leadDays + totalDaysInMonth + 6) ~/ 7) * 7;
 
-    final now = DateTime.now();
+    final now = vm.clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final selected = DateTime(
       vm.selectedDate.year,
@@ -381,24 +385,24 @@ class _CalendarViewContent extends StatelessWidget {
     final assignments = vm.selectedDateAssignments;
 
     if (schedules.isEmpty && assignments.isEmpty) {
-      return Card(
+      return const Card(
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: EdgeInsets.all(AppSpacing.lg),
           child: Center(
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   Icons.event_available_rounded,
                   size: 40,
                   color: AppColors.secondaryTeal,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
+                SizedBox(height: AppSpacing.sm),
+                Text(
                   'Tidak Ada Agenda Kuliah',
                   style: AppTextStyles.titleSmall,
                 ),
-                const SizedBox(height: AppSpacing.xxs),
-                const Text(
+                SizedBox(height: AppSpacing.xxs),
+                Text(
                   'Tidak ada jadwal kelas mingguan maupun tenggat tugas pada tanggal ini.',
                   style: AppTextStyles.bodySmall,
                   textAlign: TextAlign.center,
@@ -468,7 +472,7 @@ class _CalendarViewContent extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           ...assignments.map((assignment) {
-            final now = DateTime.now();
+            final now = vm.clock.now();
             final status = assignment.statusAt(now);
             final statusTone = switch (status) {
               AssignmentStatus.upcoming => BadgeTone.primary,

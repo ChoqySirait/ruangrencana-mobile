@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:ruangrencana/app/theme/app_colors.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/core/utils/date_formatter.dart';
+import 'package:ruangrencana/core/utils/date_picker_helper.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
 import 'package:ruangrencana/features/academic/terms/presentation/view_models/semester_view_model.dart';
@@ -80,15 +82,23 @@ class _SemesterFormViewState extends State<SemesterFormView> {
   }
 
   Future<void> _pickDate({required bool isStart}) async {
+    final clock = context.read<Clock>();
+    final now = clock.now();
     final initial = isStart
-        ? (_startDate ?? DateTime.now())
-        : (_endDate ?? _startDate ?? DateTime.now());
+        ? (_startDate ?? now)
+        : (_endDate ?? _startDate ?? now);
+    final range = buildSafeDatePickerRange(
+      initialDate: initial,
+      clock: clock,
+      yearsBack: 10,
+      yearsForward: 10,
+    );
 
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: DateTime(2010),
-      lastDate: DateTime(2040),
+      initialDate: range.initialDate,
+      firstDate: range.firstDate,
+      lastDate: range.lastDate,
     );
 
     if (picked != null) {

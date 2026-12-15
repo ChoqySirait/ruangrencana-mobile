@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../../core/utils/clock.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/info_badge.dart';
 import '../../data/models/assignment_item.dart';
@@ -14,16 +15,18 @@ class AssignmentCard extends StatelessWidget {
     required this.item,
     required this.onToggleComplete,
     this.onTap,
+    this.referenceTime,
     super.key,
   });
 
   final AssignmentItem item;
   final VoidCallback onToggleComplete;
   final VoidCallback? onTap;
+  final DateTime? referenceTime;
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = referenceTime ?? const SystemClock().now();
     final status = item.statusAt(now);
     final isUrgent = item.isUrgentAt(now);
 

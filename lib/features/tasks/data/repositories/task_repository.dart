@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_schema.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/events/app_event_bus.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/utils/entity_id.dart';
 import '../models/assignment_item.dart';
@@ -28,10 +29,12 @@ abstract class TaskRepository {
 class SqliteTaskRepository implements TaskRepository {
   SqliteTaskRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<AssignmentItem> _cachedAssignments = [];
 
@@ -192,6 +195,7 @@ class SqliteTaskRepository implements TaskRepository {
     });
 
     await load();
+    eventBus?.emit(const TasksChanged());
     return getAssignmentById(EntityId.fromInt(insertedId)) ??
         item.copyWith(id: EntityId.fromInt(insertedId));
   }
@@ -244,6 +248,7 @@ class SqliteTaskRepository implements TaskRepository {
     });
 
     await load();
+    eventBus?.emit(const TasksChanged());
   }
 
   @override
@@ -292,6 +297,7 @@ class SqliteTaskRepository implements TaskRepository {
       whereArgs: [numericId],
     );
     await load();
+    eventBus?.emit(const TasksChanged());
   }
 
   /// Memvalidasi [courseId] tanpa fallback diam-diam (perbaikan E4):

@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/errors/error_mapper.dart';
+import '../../../../core/events/app_event_bus.dart';
 import '../../../../core/utils/clock.dart';
 import '../../data/models/assignment_item.dart';
 import '../../data/models/assignment_subtask_item.dart';
@@ -10,13 +14,18 @@ import '../../data/repositories/task_repository.dart';
 class TasksViewModel extends ChangeNotifier {
   TasksViewModel({
     required this.repository,
-    this.onDataChanged,
+    this.eventBus,
     this.clock = const SystemClock(),
-  });
+  }) {
+    _eventSub = eventBus?.stream.listen(_handleEvent);
+  }
 
   final TaskRepository repository;
-  final VoidCallback? onDataChanged;
+  final AppEventBus? eventBus;
   final Clock clock;
+
+  StreamSubscription<AppEvent>? _eventSub;
+  bool _disposed = false;
 
   AssignmentFilter _selectedFilter = AssignmentFilter.all;
   AssignmentSort _selectedSort = AssignmentSort.dueSoonest;
@@ -58,14 +67,12 @@ class TasksViewModel extends ChangeNotifier {
     switch (_selectedSort) {
       case AssignmentSort.dueSoonest:
         sorted.sort(_compareDueDatesNullableLast);
-        break;
       case AssignmentSort.priorityHighest:
         sorted.sort((a, b) {
           final priorityDiff = b.priority.rank.compareTo(a.priority.rank);
           if (priorityDiff != 0) return priorityDiff;
           return _compareDueDatesNullableLast(a, b);
         });
-        break;
       case AssignmentSort.courseName:
         sorted.sort((a, b) {
           final nameDiff = a.displayContext.toLowerCase().compareTo(
@@ -74,7 +81,6 @@ class TasksViewModel extends ChangeNotifier {
           if (nameDiff != 0) return nameDiff;
           return _compareDueDatesNullableLast(a, b);
         });
-        break;
       case AssignmentSort.newest:
         sorted.sort((a, b) {
           final epoch = DateTime.fromMillisecondsSinceEpoch(0);
@@ -82,7 +88,6 @@ class TasksViewModel extends ChangeNotifier {
           final timeB = b.createdAt ?? b.dueDate ?? epoch;
           return timeB.compareTo(timeA);
         });
-        break;
     }
 
     return List.unmodifiable(sorted);
@@ -135,48 +140,64 @@ class TasksViewModel extends ChangeNotifier {
   Future<void> refresh() async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await repository.load();
-    } catch (e) {
-      _errorMessage = e.toString();
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal memuat daftar tugas', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal memuat daftar tugas. Silakan tarik untuk menyegarkan.',
+      );
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<void> toggleCompleted(String id) async {
     try {
       await repository.toggleCompleted(id);
-      notifyListeners();
-      onDataChanged?.call();
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
+      _errorMessage = null;
+      _safeNotify();
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal mengubah status tugas', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal memperbarui status tugas. Silakan coba lagi.',
+      );
+      _safeNotify();
     }
   }
 
   Future<void> markCompleted(String id) async {
     try {
       await repository.markCompleted(id);
-      notifyListeners();
-      onDataChanged?.call();
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
+      _errorMessage = null;
+      _safeNotify();
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal menandai tugas selesai', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menandai tugas selesai. Silakan coba lagi.',
+      );
+      _safeNotify();
     }
   }
 
   Future<void> reopenAssignment(String id) async {
     try {
       await repository.reopenAssignment(id);
-      notifyListeners();
-      onDataChanged?.call();
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
+      _errorMessage = null;
+      _safeNotify();
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal membuka kembali tugas', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal membuka kembali tugas. Silakan coba lagi.',
+      );
+      _safeNotify();
     }
   }
 
@@ -195,7 +216,7 @@ class TasksViewModel extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final now = clock.now();
@@ -217,49 +238,83 @@ class TasksViewModel extends ChangeNotifier {
         createdAt: now,
         updatedAt: now,
       );
-      final saved = await repository.addAssignment(newItem);
-      onDataChanged?.call();
-      return saved;
-    } catch (e) {
-      _errorMessage = e.toString();
+      return await repository.addAssignment(newItem);
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal menyimpan tugas baru', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menyimpan tugas baru. Periksa isian lalu coba lagi.',
+      );
       return null;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> saveEditedAssignment(AssignmentItem updated) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final itemToSave = updated.copyWith(updatedAt: clock.now());
       await repository.updateAssignment(itemToSave);
-      onDataChanged?.call();
       return true;
-    } catch (e) {
-      _errorMessage = e.toString();
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal memperbarui tugas', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menyimpan perubahan tugas. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
-  Future<void> deleteAssignment(String id) async {
+  Future<bool> deleteAssignment(String id) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await repository.deleteAssignment(id);
-      onDataChanged?.call();
-    } catch (e) {
-      _errorMessage = e.toString();
+      return true;
+    } catch (e, st) {
+      AppLogger.error('TasksViewModel', 'Gagal menghapus tugas', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus tugas. Silakan coba lagi.',
+      );
+      return false;
     } finally {
       _isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> _handleEvent(AppEvent event) async {
+    switch (event) {
+      case TasksChanged():
+        _safeNotify();
+      case CoursesChanged():
+      case TermChanged():
+        await refresh();
+      case DayChanged():
+      case AppResumed():
+        _safeNotify();
+      case SchedulesChanged():
+      case GradingScaleChanged():
+      case SettingsChanged():
+      case ProfileChanged():
+        break;
+    }
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
       notifyListeners();
     }
   }
@@ -292,5 +347,12 @@ class TasksViewModel extends ChangeNotifier {
     if (da == null) return 1;
     if (db == null) return -1;
     return da.compareTo(db);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_eventSub?.cancel());
+    super.dispose();
   }
 }

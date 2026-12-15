@@ -7,18 +7,15 @@ import 'package:ruangrencana/app/router/app_router.dart';
 import 'package:ruangrencana/app/theme/app_colors.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/core/widgets/info_badge.dart';
 import 'package:ruangrencana/core/widgets/section_header.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
-import 'package:ruangrencana/features/academic/grades/presentation/view_models/academic_view_model.dart';
 import 'package:ruangrencana/features/courses/data/repositories/course_repository.dart';
 import 'package:ruangrencana/features/courses/presentation/view_models/course_detail_view_model.dart';
-import 'package:ruangrencana/features/courses/presentation/view_models/courses_view_model.dart';
 import 'package:ruangrencana/features/courses/presentation/widgets/course_detail_dialogs.dart';
 import 'package:ruangrencana/features/courses/presentation/widgets/course_detail_tiles.dart';
-import 'package:ruangrencana/features/dashboard/presentation/view_models/dashboard_view_model.dart';
 import 'package:ruangrencana/features/schedule/data/repositories/schedule_repository.dart';
-import 'package:ruangrencana/features/schedule/presentation/view_models/schedule_view_model.dart';
 import 'package:ruangrencana/features/tasks/data/repositories/task_repository.dart';
 import 'package:ruangrencana/features/tasks/presentation/view_models/tasks_view_model.dart';
 import 'package:ruangrencana/features/tasks/presentation/widgets/assignment_card.dart';
@@ -40,16 +37,7 @@ class CourseDetailView extends StatelessWidget {
         taskRepository: context.read<TaskRepository>(),
         academicRepository: context.read<AcademicRepository>(),
         scheduleRepository: context.read<ScheduleRepository>(),
-        onCourseUpdated: () async {
-          if (context.mounted) {
-            context.read<DashboardViewModel>().refresh();
-            context.read<AcademicViewModel>().refresh();
-            await context.read<ScheduleViewModel>().refresh();
-            if (context.mounted) {
-              await context.read<CoursesViewModel>().loadCourses();
-            }
-          }
-        },
+        eventBus: context.read<AppEventBus>(),
       ),
       child: const _CourseDetailBody(),
     );
@@ -556,6 +544,7 @@ class _CourseDetailBody extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                 child: AssignmentCard(
                   item: task,
+                  referenceTime: tasksVm.clock.now(),
                   onToggleComplete: () => tasksVm.toggleCompleted(task.id),
                   onTap: () => context.pushNamed(
                     AppRoutes.editTask,

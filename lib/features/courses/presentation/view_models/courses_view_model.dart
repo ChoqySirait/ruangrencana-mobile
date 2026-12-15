@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/errors/error_mapper.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
 import 'package:ruangrencana/features/courses/data/models/course_item.dart';
@@ -10,14 +13,18 @@ class CoursesViewModel extends ChangeNotifier {
   CoursesViewModel({
     required this.courseRepository,
     required this.academicRepository,
-    this.onCoursesChanged,
+    this.eventBus,
   }) {
     _selectedTermId = academicRepository.getActiveSemester()?.id;
+    _eventSub = eventBus?.stream.listen(_handleEvent);
   }
 
   final CourseRepository courseRepository;
   final AcademicRepository academicRepository;
-  final AsyncCallback? onCoursesChanged;
+  final AppEventBus? eventBus;
+
+  StreamSubscription<AppEvent>? _eventSub;
+  bool _disposed = false;
 
   int? _selectedTermId;
   bool _showArchived = false;
@@ -47,7 +54,7 @@ class CoursesViewModel extends ChangeNotifier {
   Future<void> loadCourses() async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final termId = _selectedTermId ?? activeSemester?.id;
@@ -74,44 +81,50 @@ class CoursesViewModel extends ChangeNotifier {
             })
             .toList(growable: false);
       }
-    } catch (e) {
-      _errorMessage = 'Gagal memuat mata kuliah: $e';
+    } catch (e, st) {
+      AppLogger.error('CoursesViewModel', 'Gagal memuat mata kuliah', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal memuat daftar mata kuliah. Silakan coba lagi.',
+      );
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   void selectSemester(int? termId) {
     _selectedTermId = termId;
-    loadCourses();
+    unawaited(loadCourses());
   }
 
   void toggleShowArchived() {
     _showArchived = !_showArchived;
-    loadCourses();
+    unawaited(loadCourses());
   }
 
   void setSearchQuery(String query) {
     _searchQuery = query.trim();
-    loadCourses();
+    unawaited(loadCourses());
   }
 
   Future<bool> archiveCourse(String id) async {
     try {
       await courseRepository.archiveCourse(id);
       await loadCourses();
-      if (onCoursesChanged != null) {
-        await onCoursesChanged!();
-      }
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal mengarsipkan mata kuliah: $e';
-      notifyListeners();
+    } catch (e, st) {
+      AppLogger.error(
+        'CoursesViewModel',
+        'Gagal mengarsipkan mata kuliah',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal mengarsipkan mata kuliah. Silakan coba lagi.',
+      );
+      _safeNotify();
       return false;
     }
   }
@@ -120,17 +133,19 @@ class CoursesViewModel extends ChangeNotifier {
     try {
       await courseRepository.unarchiveCourse(id);
       await loadCourses();
-      if (onCoursesChanged != null) {
-        await onCoursesChanged!();
-      }
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal membatalkan arsip mata kuliah: $e';
-      notifyListeners();
+    } catch (e, st) {
+      AppLogger.error(
+        'CoursesViewModel',
+        'Gagal membuka arsip mata kuliah',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal membuka arsip mata kuliah. Silakan coba lagi.',
+      );
+      _safeNotify();
       return false;
     }
   }
@@ -139,18 +154,47 @@ class CoursesViewModel extends ChangeNotifier {
     try {
       await courseRepository.deleteCourse(id, force: force);
       await loadCourses();
-      if (onCoursesChanged != null) {
-        await onCoursesChanged!();
-      }
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal menghapus mata kuliah: $e';
-      notifyListeners();
+    } catch (e, st) {
+      AppLogger.error('CoursesViewModel', 'Gagal menghapus mata kuliah', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus mata kuliah. Silakan coba lagi.',
+      );
+      _safeNotify();
       return false;
     }
+  }
+
+  Future<void> _handleEvent(AppEvent event) async {
+    switch (event) {
+      case TermChanged():
+        await courseRepository.load();
+        _selectedTermId = academicRepository.getActiveSemester()?.id;
+        await loadCourses();
+      case CoursesChanged():
+      case SchedulesChanged():
+        await loadCourses();
+      case TasksChanged():
+      case GradingScaleChanged():
+      case SettingsChanged():
+      case ProfileChanged():
+      case DayChanged():
+      case AppResumed():
+        break;
+    }
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_eventSub?.cancel());
+    super.dispose();
   }
 }

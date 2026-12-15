@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/errors/error_mapper.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
 
 /// ViewModel untuk manajemen semester akademik (melihat daftar, aktivasi, tambah, edit, hapus).
 class SemesterViewModel extends ChangeNotifier {
-  SemesterViewModel({required this.repository, this.onActiveSemesterChanged}) {
+  SemesterViewModel({required this.repository, this.eventBus}) {
     refresh();
+    _eventSub = eventBus?.stream.listen(_handleEvent);
   }
 
   final AcademicRepository repository;
-  final AsyncCallback? onActiveSemesterChanged;
+  final AppEventBus? eventBus;
+
+  StreamSubscription<AppEvent>? _eventSub;
+  bool _disposed = false;
 
   List<AcademicTermItem> _semesters = const [];
   AcademicTermItem? _activeSemester;
@@ -27,6 +34,7 @@ class SemesterViewModel extends ChangeNotifier {
       _semesters.where((s) => !s.isActive).toList(growable: false);
 
   void refresh() {
+    if (_disposed) return;
     _semesters = repository.getAllSemesters();
     _activeSemester = repository.getActiveSemester();
     _errorMessage = null;
@@ -36,24 +44,27 @@ class SemesterViewModel extends ChangeNotifier {
   Future<bool> setActiveSemester(int id) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await repository.setActiveSemester(id);
       refresh();
-      if (onActiveSemesterChanged != null) {
-        await onActiveSemesterChanged!();
-      }
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal mengaktifkan semester: $e';
+    } catch (e, st) {
+      AppLogger.error(
+        'SemesterViewModel',
+        'Gagal mengaktifkan semester',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal mengaktifkan semester. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -68,7 +79,7 @@ class SemesterViewModel extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final newId = await repository.createSemester(
@@ -81,19 +92,17 @@ class SemesterViewModel extends ChangeNotifier {
         makeActive: makeActive,
       );
       refresh();
-      if (makeActive && onActiveSemesterChanged != null) {
-        await onActiveSemesterChanged!();
-      }
       return newId;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      return null;
-    } catch (e) {
-      _errorMessage = 'Gagal membuat semester: $e';
+    } catch (e, st) {
+      AppLogger.error('SemesterViewModel', 'Gagal membuat semester', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal membuat semester baru. Periksa isian lalu coba lagi.',
+      );
       return null;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -108,7 +117,7 @@ class SemesterViewModel extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await repository.updateSemester(
@@ -121,40 +130,78 @@ class SemesterViewModel extends ChangeNotifier {
         gradingScaleId: gradingScaleId,
       );
       refresh();
-      if (onActiveSemesterChanged != null) {
-        await onActiveSemesterChanged!();
-      }
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal memperbarui semester: $e';
+    } catch (e, st) {
+      AppLogger.error('SemesterViewModel', 'Gagal memperbarui semester', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal memperbarui data semester. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> deleteSemester(int id) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await repository.deleteSemester(id);
       refresh();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal menghapus semester: $e';
+    } catch (e, st) {
+      AppLogger.error('SemesterViewModel', 'Gagal menghapus semester', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus semester. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> _handleEvent(AppEvent event) async {
+    try {
+      switch (event) {
+        case TermChanged():
+        case CoursesChanged():
+        case GradingScaleChanged():
+          await repository.load();
+          refresh();
+        case TasksChanged():
+        case SchedulesChanged():
+        case SettingsChanged():
+        case ProfileChanged():
+        case DayChanged():
+        case AppResumed():
+          break;
+      }
+    } catch (e, st) {
+      AppLogger.error(
+        'SemesterViewModel',
+        'Gagal menyegarkan daftar semester',
+        e,
+        st,
+      );
+    }
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_eventSub?.cancel());
+    super.dispose();
   }
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/errors/error_mapper.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
 import 'package:ruangrencana/features/courses/data/repositories/course_repository.dart';
@@ -133,11 +133,17 @@ class CourseFormViewModel extends ChangeNotifier {
         );
       }
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = 'Gagal menyimpan mata kuliah: $e';
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseFormViewModel',
+        'Gagal menyimpan mata kuliah',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menyimpan mata kuliah. Periksa isian lalu coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;

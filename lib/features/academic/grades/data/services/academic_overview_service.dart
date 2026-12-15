@@ -1,5 +1,6 @@
 import '../../../../../core/database/app_database.dart';
 import '../../../../../core/database/database_schema.dart';
+import '../../../../../core/settings/settings_repository.dart';
 import '../../../../../core/utils/academic_calculator.dart';
 import '../../../../../core/utils/entity_id.dart';
 import '../../../../courses/data/repositories/course_repository.dart';
@@ -16,12 +17,14 @@ class AcademicOverviewService {
     required this.termRepository,
     required this.gradingScaleRepository,
     required this.courseRepository,
+    this.settingsRepository,
   });
 
   final AppDatabase appDatabase;
   final TermRepository termRepository;
   final GradingScaleRepository gradingScaleRepository;
   final CourseRepository courseRepository;
+  final SettingsRepository? settingsRepository;
 
   final List<SemesterGpaRecord> _historicalSemesters = [];
   int _targetGraduationSks = 144;
@@ -248,7 +251,10 @@ class AcademicOverviewService {
       activeSemesterLabel: activeSemesterLabel,
       activeSks: activeSks,
       completedSksBeforeActive: completedSksBeforeActive,
-      targetGraduationSks: targetGraduationSksOverride ?? _targetGraduationSks,
+      targetGraduationSks:
+          targetGraduationSksOverride ??
+          settingsRepository?.current.targetGraduationSks ??
+          _targetGraduationSks,
       provisionalIps: provisionalIps,
       officialIps: officialIps,
       cumulativeIpk: cumulativeIpk,

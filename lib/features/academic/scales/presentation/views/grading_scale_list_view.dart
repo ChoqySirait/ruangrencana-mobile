@@ -5,6 +5,7 @@ import 'package:ruangrencana/app/router/app_router.dart';
 import 'package:ruangrencana/app/theme/app_colors.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/core/widgets/info_badge.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/scales/data/models/grading_scale_item.dart';
@@ -19,6 +20,7 @@ class GradingScaleListView extends StatelessWidget {
     return ChangeNotifierProvider<GradingScalesViewModel>(
       create: (context) => GradingScalesViewModel(
         repository: context.read<AcademicRepository>(),
+        eventBus: context.read<AppEventBus>(),
       ),
       child: const _GradingScaleListBody(),
     );

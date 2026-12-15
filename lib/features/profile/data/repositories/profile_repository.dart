@@ -1,7 +1,7 @@
-import 'package:sqflite/sqflite.dart';
-
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_schema.dart';
+import '../../../../core/events/app_event_bus.dart';
+import '../../../../core/settings/settings_repository.dart';
 import '../../../../core/utils/clock.dart';
 import '../models/student_profile.dart';
 
@@ -20,10 +20,14 @@ abstract class ProfileRepository {
 class SqliteProfileRepository implements ProfileRepository {
   SqliteProfileRepository({
     required this.appDatabase,
+    this.settingsRepository,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final SettingsRepository? settingsRepository;
+  final AppEventBus? eventBus;
   final Clock clock;
   StudentProfile? _cachedProfile;
 
@@ -64,12 +68,7 @@ class SqliteProfileRepository implements ProfileRepository {
       limit: 1,
     );
 
-    final prefRows = await db.query(DatabaseSchema.tableAppPreferences);
-    final prefMap = {
-      for (final r in prefRows)
-        r['preference_key'] as String: r['preference_value'] as String,
-    };
-
+    final settings = settingsRepository?.current;
     final termName = activeTermRows.isNotEmpty
         ? activeTermRows.first['semester_name'] as String
         : 'Belum ada semester';
@@ -81,27 +80,28 @@ class SqliteProfileRepository implements ProfileRepository {
       _cachedProfile = defaultFallbackProfile.copyWith(
         academicYear: termYear,
         activeSemesterLabel: termName,
+        notifyClassReminder: settings?.notifyClass ?? true,
+        notifyDeadlineReminder: settings?.notifyDeadline ?? true,
+        notifyWeeklySummary: settings?.notifyWeeklySummary ?? false,
       );
       return;
     }
 
     final pRow = profileRows.first;
-    final storedEmail = (pRow['email'] as String?) ?? '';
-
     _cachedProfile = StudentProfile(
       id: pRow['id'] as int?,
       fullName: pRow['full_name'] as String,
       nickname: (pRow['nickname'] as String?) ?? '',
       studentId: (pRow['student_number'] as String?) ?? '',
-      email: storedEmail,
+      email: (pRow['email'] as String?) ?? '',
       avatarColor: pRow['avatar_color'] as int?,
       university: pRow['institution_name'] as String,
       studyProgram: pRow['study_program'] as String,
       academicYear: termYear,
       activeSemesterLabel: termName,
-      notifyClassReminder: prefMap['notify_class_reminder'] != 'false',
-      notifyDeadlineReminder: prefMap['notify_deadline_reminder'] != 'false',
-      notifyWeeklySummary: prefMap['notify_weekly_summary'] == 'true',
+      notifyClassReminder: settings?.notifyClass ?? true,
+      notifyDeadlineReminder: settings?.notifyDeadline ?? true,
+      notifyWeeklySummary: settings?.notifyWeeklySummary ?? false,
     );
   }
 
@@ -148,20 +148,6 @@ class SqliteProfileRepository implements ProfileRepository {
         });
       }
 
-      // Simpan preferensi notifikasi sementara (akan dikelola terpusat oleh SettingsRepository di Gelombang B)
-      final prefsToSave = {
-        'notify_class_reminder': profile.notifyClassReminder.toString(),
-        'notify_deadline_reminder': profile.notifyDeadlineReminder.toString(),
-        'notify_weekly_summary': profile.notifyWeeklySummary.toString(),
-      };
-      for (final entry in prefsToSave.entries) {
-        await txn.insert(DatabaseSchema.tableAppPreferences, {
-          'preference_key': entry.key,
-          'preference_value': entry.value,
-          'updated_at': now,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-
       // Baca ulang semester aktif (read-only) agar tidak pernah tertimpa input profil (D3)
       final activeTermRows = await txn.query(
         DatabaseSchema.tableAcademicTerms,
@@ -181,11 +167,27 @@ class SqliteProfileRepository implements ProfileRepository {
         activeSemesterLabel: termName,
       );
     });
+
+    // Selaraskan 3 flag notifikasi lewat SettingsRepository bertipe
+    if (settingsRepository != null) {
+      await settingsRepository!.update(
+        (s) => s.copyWith(
+          notifyClass: profile.notifyClassReminder,
+          notifyDeadline: profile.notifyDeadlineReminder,
+          notifyWeeklySummary: profile.notifyWeeklySummary,
+        ),
+      );
+    }
+
+    eventBus?.emit(const ProfileChanged());
   }
 }
 
 /// Implementasi in-memory sebagai fallback atau pengujian ringan.
 class InMemoryProfileRepository implements ProfileRepository {
+  InMemoryProfileRepository({this.eventBus});
+
+  final AppEventBus? eventBus;
   StudentProfile _profile = SqliteProfileRepository.defaultFallbackProfile;
 
   @override
@@ -197,6 +199,7 @@ class InMemoryProfileRepository implements ProfileRepository {
       academicYear: _profile.academicYear,
       activeSemesterLabel: _profile.activeSemesterLabel,
     );
+    eventBus?.emit(const ProfileChanged());
   }
 
   @override

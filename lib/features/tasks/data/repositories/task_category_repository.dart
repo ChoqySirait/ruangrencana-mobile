@@ -1,6 +1,7 @@
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_schema.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/events/app_event_bus.dart';
 import '../../../../core/utils/clock.dart';
 import '../models/task_category_item.dart';
 
@@ -33,10 +34,12 @@ abstract class TaskCategoryRepository {
 class SqliteTaskCategoryRepository implements TaskCategoryRepository {
   SqliteTaskCategoryRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<TaskCategoryItem> _cached = [];
 
@@ -121,6 +124,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
     });
 
     await load();
+    eventBus?.emit(const TasksChanged());
     return id;
   }
 
@@ -179,6 +183,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
       );
     }
     await load();
+    eventBus?.emit(const TasksChanged());
   }
 
   @override
@@ -196,6 +201,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
       }
     });
     await load();
+    eventBus?.emit(const TasksChanged());
   }
 
   @override
@@ -231,6 +237,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
       whereArgs: [id],
     );
     await load();
+    eventBus?.emit(const TasksChanged());
   }
 }
 

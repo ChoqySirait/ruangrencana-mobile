@@ -21,96 +21,149 @@ class ProfileView extends StatelessWidget {
   ) async {
     final profile = vm.profile;
     final nameController = TextEditingController(text: profile.fullName);
+    final nicknameController = TextEditingController(text: profile.nickname);
     final nimController = TextEditingController(text: profile.studentId);
     final emailController = TextEditingController(text: profile.email);
     final universityController = TextEditingController(
       text: profile.university,
     );
     final programController = TextEditingController(text: profile.studyProgram);
-    final yearController = TextEditingController(text: profile.academicYear);
-    final semesterController = TextEditingController(
-      text: profile.activeSemesterLabel,
-    );
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Ubah Profil Akademik'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Nama Lengkap'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: nimController,
-                decoration: const InputDecoration(labelText: 'NIM (Contoh)'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: emailController,
-                decoration: const InputDecoration(labelText: 'Email Kampus'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: universityController,
-                decoration: const InputDecoration(
-                  labelText: 'Perguruan Tinggi',
+    bool? saved;
+    try {
+      saved = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          String? dialogError;
+          var isSaving = false;
+
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) => AlertDialog(
+              title: const Text('Ubah Profil Akademik'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Lengkap',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: nicknameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Panggilan (Opsional)',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: nimController,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'NIM (Opsional)',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Email Kampus (Opsional)',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: universityController,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Perguruan Tinggi',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: programController,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(
+                        labelText: 'Program Studi',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Semester aktif (${profile.activeSemesterLabel} • ${profile.academicYear}) diatur melalui menu Manajemen Semester.',
+                      style: AppTextStyles.bodySmall,
+                    ),
+                    if (dialogError != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        dialogError!,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: programController,
-                decoration: const InputDecoration(labelText: 'Program Studi'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: yearController,
-                decoration: const InputDecoration(labelText: 'Tahun Akademik'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: semesterController,
-                decoration: const InputDecoration(labelText: 'Semester Aktif'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (nameController.text.trim().isEmpty) return;
-              vm.updateProfile(
-                fullName: nameController.text,
-                studentId: nimController.text,
-                email: emailController.text,
-                university: universityController.text,
-                studyProgram: programController.text,
-                academicYear: yearController.text,
-                activeSemesterLabel: semesterController.text,
-              );
-              Navigator.of(dialogContext).pop(true);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-
-    nameController.dispose();
-    nimController.dispose();
-    emailController.dispose();
-    universityController.dispose();
-    programController.dispose();
-    yearController.dispose();
-    semesterController.dispose();
+              actions: [
+                TextButton(
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.of(ctx).pop(false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (nameController.text.trim().isEmpty) {
+                            setDialogState(() {
+                              dialogError = 'Nama lengkap wajib diisi.';
+                            });
+                            return;
+                          }
+                          setDialogState(() {
+                            isSaving = true;
+                            dialogError = null;
+                          });
+                          final ok = await vm.updateProfile(
+                            fullName: nameController.text,
+                            nickname: nicknameController.text,
+                            studentId: nimController.text,
+                            email: emailController.text,
+                            university: universityController.text,
+                            studyProgram: programController.text,
+                          );
+                          if (!ctx.mounted) return;
+                          if (ok) {
+                            Navigator.of(ctx).pop(true);
+                          } else {
+                            setDialogState(() {
+                              isSaving = false;
+                              dialogError = vm.errorMessage ?? 'Gagal menyimpan perubahan profil. Silakan coba lagi.';
+                            });
+                          }
+                        },
+                  child: Text(isSaving ? 'Menyimpan...' : 'Simpan'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } finally {
+      nameController.dispose();
+      nicknameController.dispose();
+      nimController.dispose();
+      emailController.dispose();
+      universityController.dispose();
+      programController.dispose();
+    }
 
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -140,7 +193,7 @@ class ProfileView extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Pengaturan Skala Konversi Nilai',
                   style: AppTextStyles.titleLarge,
                 ),

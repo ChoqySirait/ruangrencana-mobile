@@ -1,6 +1,7 @@
 import 'package:ruangrencana/core/database/app_database.dart';
 import 'package:ruangrencana/core/database/database_schema.dart';
 import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/core/utils/date_formatter.dart';
 import 'package:ruangrencana/core/utils/entity_id.dart';
@@ -80,6 +81,7 @@ class SqliteCourseRepository implements CourseRepository {
   SqliteCourseRepository({
     required this.appDatabase,
     AssessmentComponentRepository? assessmentComponentRepository,
+    this.eventBus,
     this.clock = const SystemClock(),
   }) : assessmentComponentRepository =
            assessmentComponentRepository ??
@@ -90,6 +92,7 @@ class SqliteCourseRepository implements CourseRepository {
 
   final AppDatabase appDatabase;
   final AssessmentComponentRepository assessmentComponentRepository;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<CourseItem> _cachedCourses = [];
   int? _activeTermId;
@@ -286,6 +289,7 @@ class SqliteCourseRepository implements CourseRepository {
     });
 
     await load();
+    eventBus?.emit(const CoursesChanged());
     return id;
   }
 
@@ -365,6 +369,7 @@ class SqliteCourseRepository implements CourseRepository {
     );
 
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -384,6 +389,7 @@ class SqliteCourseRepository implements CourseRepository {
       whereArgs: [cId],
     );
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -403,6 +409,7 @@ class SqliteCourseRepository implements CourseRepository {
       whereArgs: [cId],
     );
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -529,6 +536,9 @@ class SqliteCourseRepository implements CourseRepository {
     });
 
     await load();
+    eventBus?.emit(const CoursesChanged());
+    eventBus?.emit(const SchedulesChanged());
+    eventBus?.emit(const TasksChanged());
   }
 
   // --- Delegasi Komponen Penilaian & Skor ke AssessmentComponentRepository ---
@@ -553,6 +563,7 @@ class SqliteCourseRepository implements CourseRepository {
       validateTotalWeight: validateTotalWeight,
     );
     await load();
+    eventBus?.emit(const CoursesChanged());
     return id;
   }
 
@@ -574,6 +585,7 @@ class SqliteCourseRepository implements CourseRepository {
       validateTotalWeight: validateTotalWeight,
     );
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -588,18 +600,21 @@ class SqliteCourseRepository implements CourseRepository {
       notes: notes,
     );
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
   Future<void> deleteAssessmentScore(int componentId) async {
     await assessmentComponentRepository.deleteAssessmentScore(componentId);
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
   Future<void> deleteAssessmentComponent(int componentId) async {
     await assessmentComponentRepository.deleteAssessmentComponent(componentId);
     await load();
+    eventBus?.emit(const CoursesChanged());
   }
 
   static void validateCourseInput({

@@ -1,6 +1,7 @@
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_schema.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/events/app_event_bus.dart';
 import '../../../../core/utils/clock.dart';
 import '../models/academic_event_item.dart';
 
@@ -37,10 +38,12 @@ abstract class AcademicEventRepository {
 class SqliteAcademicEventRepository implements AcademicEventRepository {
   SqliteAcademicEventRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<AcademicEventItem> _cached = [];
 
@@ -109,6 +112,7 @@ class SqliteAcademicEventRepository implements AcademicEventRepository {
       'updated_at': now,
     });
     await load();
+    eventBus?.emit(const SchedulesChanged());
     return id;
   }
 
@@ -147,6 +151,7 @@ class SqliteAcademicEventRepository implements AcademicEventRepository {
       );
     }
     await load();
+    eventBus?.emit(const SchedulesChanged());
   }
 
   @override
@@ -158,6 +163,7 @@ class SqliteAcademicEventRepository implements AcademicEventRepository {
       whereArgs: [id],
     );
     await load();
+    eventBus?.emit(const SchedulesChanged());
   }
 
   static void _validateEventInput({

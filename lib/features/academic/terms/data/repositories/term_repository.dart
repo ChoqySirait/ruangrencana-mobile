@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../../../core/database/app_database.dart';
 import '../../../../../core/database/database_schema.dart';
 import '../../../../../core/errors/app_failure.dart';
+import '../../../../../core/events/app_event_bus.dart';
 import '../../../../../core/utils/clock.dart';
 import '../models/academic_term_item.dart';
 
@@ -46,10 +47,12 @@ abstract class TermRepository {
 class SqliteTermRepository implements TermRepository {
   SqliteTermRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<AcademicTermItem> _cachedSemesters = [];
 
@@ -161,6 +164,7 @@ class SqliteTermRepository implements TermRepository {
     });
 
     await load();
+    eventBus?.emit(const TermChanged());
     return termId;
   }
 
@@ -211,6 +215,7 @@ class SqliteTermRepository implements TermRepository {
     }
 
     await load();
+    eventBus?.emit(const TermChanged());
   }
 
   @override
@@ -245,6 +250,7 @@ class SqliteTermRepository implements TermRepository {
     });
 
     await load();
+    eventBus?.emit(const TermChanged());
   }
 
   @override
@@ -293,6 +299,7 @@ class SqliteTermRepository implements TermRepository {
     );
 
     await load();
+    eventBus?.emit(const TermChanged());
   }
 
   @override
@@ -331,6 +338,7 @@ class SqliteTermRepository implements TermRepository {
     }
 
     await load();
+    eventBus?.emit(const TermChanged());
   }
 
   Future<int> _resolveDefaultScaleId(Database db) async {
@@ -385,8 +393,9 @@ class SqliteTermRepository implements TermRepository {
 
 /// Implementasi in-memory untuk pengujian terisolasi.
 class InMemoryTermRepository implements TermRepository {
-  InMemoryTermRepository({this.clock = const SystemClock()});
+  InMemoryTermRepository({this.eventBus, this.clock = const SystemClock()});
 
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<AcademicTermItem> _semesters = [];
 
@@ -459,6 +468,7 @@ class InMemoryTermRepository implements TermRepository {
         updatedAt: now,
       ),
     );
+    eventBus?.emit(const TermChanged());
     return newId;
   }
 
@@ -495,6 +505,7 @@ class InMemoryTermRepository implements TermRepository {
       gradingScaleId: gradingScaleId ?? _semesters[index].gradingScaleId,
       updatedAt: clock.now(),
     );
+    eventBus?.emit(const TermChanged());
   }
 
   @override
@@ -509,6 +520,7 @@ class InMemoryTermRepository implements TermRepository {
     for (var i = 0; i < _semesters.length; i++) {
       _semesters[i] = _semesters[i].copyWith(isActive: _semesters[i].id == id);
     }
+    eventBus?.emit(const TermChanged());
   }
 
   @override
@@ -527,6 +539,7 @@ class InMemoryTermRepository implements TermRepository {
       );
     }
     _semesters.removeWhere((s) => s.id == id);
+    eventBus?.emit(const TermChanged());
   }
 
   @override
@@ -545,5 +558,6 @@ class InMemoryTermRepository implements TermRepository {
       gradingScaleId: scaleId,
       updatedAt: clock.now(),
     );
+    eventBus?.emit(const TermChanged());
   }
 }

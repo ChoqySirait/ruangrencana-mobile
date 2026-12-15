@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/events/app_event_bus.dart';
+import '../../../../core/utils/clock.dart';
+import '../../../../core/utils/date_formatter.dart';
 import '../../../schedule/data/models/schedule_item.dart';
 import '../../../schedule/data/repositories/schedule_repository.dart';
 import '../../../tasks/data/models/assignment_item.dart';
@@ -12,15 +17,23 @@ class CalendarViewModel extends ChangeNotifier {
   CalendarViewModel({
     required this.taskRepository,
     required this.scheduleRepository,
+    this.eventBus,
+    this.clock = const SystemClock(),
     DateTime? initialDate,
   }) {
-    final now = initialDate ?? DateTime.now();
+    final now = initialDate ?? clock.now();
     _focusedMonth = DateTime(now.year, now.month, 1);
     _selectedDate = DateTime(now.year, now.month, now.day);
+    _eventSub = eventBus?.stream.listen(_handleEvent);
   }
 
   final TaskRepository taskRepository;
   final ScheduleRepository scheduleRepository;
+  final AppEventBus? eventBus;
+  final Clock clock;
+
+  StreamSubscription<AppEvent>? _eventSub;
+  bool _disposed = false;
 
   late DateTime _focusedMonth;
   late DateTime _selectedDate;
@@ -48,7 +61,7 @@ class CalendarViewModel extends ChangeNotifier {
   }
 
   void goToToday() {
-    final now = DateTime.now();
+    final now = clock.now();
     _focusedMonth = DateTime(now.year, now.month, 1);
     _selectedDate = DateTime(now.year, now.month, now.day);
     notifyListeners();
@@ -88,22 +101,30 @@ class CalendarViewModel extends ChangeNotifier {
   int get totalEventsOnSelectedDate =>
       selectedDateSchedules.length + selectedDateAssignments.length;
 
-  /// Nama bulan dan tahun dalam bahasa Indonesia.
-  String get focusedMonthName {
-    const months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return '${months[_focusedMonth.month - 1]} ${_focusedMonth.year}';
+  /// Nama bulan dan tahun dalam bahasa Indonesia (`intl` `id_ID`).
+  String get focusedMonthName => DateFormatter.monthYear(_focusedMonth);
+
+  void _handleEvent(AppEvent event) {
+    if (_disposed) return;
+    switch (event) {
+      case TasksChanged():
+      case SchedulesChanged():
+      case CoursesChanged():
+      case TermChanged():
+      case DayChanged():
+        notifyListeners();
+      case GradingScaleChanged():
+      case SettingsChanged():
+      case ProfileChanged():
+      case AppResumed():
+        break;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_eventSub?.cancel());
+    super.dispose();
   }
 }

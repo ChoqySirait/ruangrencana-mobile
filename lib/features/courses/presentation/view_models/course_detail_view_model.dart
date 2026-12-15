@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/errors/error_mapper.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
+import 'package:ruangrencana/core/utils/entity_id.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/courses/data/models/course_item.dart';
 import 'package:ruangrencana/features/courses/data/repositories/course_repository.dart';
@@ -18,9 +22,10 @@ class CourseDetailViewModel extends ChangeNotifier {
     required this.taskRepository,
     required this.academicRepository,
     required this.scheduleRepository,
-    this.onCourseUpdated,
+    this.eventBus,
   }) {
     load();
+    _eventSub = eventBus?.stream.listen(_handleEvent);
   }
 
   final String courseId;
@@ -28,7 +33,10 @@ class CourseDetailViewModel extends ChangeNotifier {
   final TaskRepository taskRepository;
   final AcademicRepository academicRepository;
   final ScheduleRepository scheduleRepository;
-  final AsyncCallback? onCourseUpdated;
+  final AppEventBus? eventBus;
+
+  StreamSubscription<AppEvent>? _eventSub;
+  bool _disposed = false;
 
   CourseItem? _course;
   List<ScheduleItem> _schedules = const [];
@@ -45,6 +53,7 @@ class CourseDetailViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   void load() {
+    if (_disposed) return;
     _course = courseRepository.getCourseById(courseId);
     if (_course != null) {
       _assignments = taskRepository.getAssignmentsByCourse(courseId);
@@ -67,11 +76,19 @@ class CourseDetailViewModel extends ChangeNotifier {
     try {
       await courseRepository.archiveCourse(courseId);
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      notifyListeners();
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Gagal mengarsipkan mata kuliah',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal mengarsipkan mata kuliah. Silakan coba lagi.',
+      );
+      _safeNotify();
       return false;
     }
   }
@@ -80,11 +97,19 @@ class CourseDetailViewModel extends ChangeNotifier {
     try {
       await courseRepository.unarchiveCourse(courseId);
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      notifyListeners();
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Gagal membuka arsip mata kuliah',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal membuka arsip mata kuliah. Silakan coba lagi.',
+      );
+      _safeNotify();
       return false;
     }
   }
@@ -92,11 +117,19 @@ class CourseDetailViewModel extends ChangeNotifier {
   Future<bool> deleteCourse({bool force = false}) async {
     try {
       await courseRepository.deleteCourse(courseId, force: force);
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
-      notifyListeners();
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Gagal menghapus mata kuliah',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus mata kuliah. Silakan coba lagi.',
+      );
+      _safeNotify();
       return false;
     }
   }
@@ -115,9 +148,20 @@ class CourseDetailViewModel extends ChangeNotifier {
         startTime: startTime,
         endTime: endTime,
         excludeScheduleId: excludeScheduleId,
-        courseId: int.tryParse(courseId),
+        courseId: EntityId.parseInt(courseId),
       );
-    } catch (_) {
+    } catch (e, st) {
+      AppLogger.warn(
+        'CourseDetailViewModel',
+        'Pemeriksaan konflik jadwal gagal; mengembalikan daftar kosong',
+        e,
+      );
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Detail error pemeriksaan konflik jadwal',
+        e,
+        st,
+      );
       return const [];
     }
   }
@@ -127,33 +171,39 @@ class CourseDetailViewModel extends ChangeNotifier {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   }) async {
-    final cId = int.tryParse(courseId);
+    final cId = EntityId.parseInt(courseId);
     if (cId == null) {
       _errorMessage = 'ID mata kuliah tidak valid.';
-      notifyListeners();
+      _safeNotify();
       return false;
     }
 
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await scheduleRepository.addSchedule(
         courseId: cId,
         weekday: weekday,
         startTime: startTime,
         endTime: endTime,
         classroom: classroom,
+        sessionType: sessionType,
       );
+      await courseRepository.load();
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error('CourseDetailViewModel', 'Gagal menambah jadwal', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menyimpan jadwal kuliah. Periksa jam lalu coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -163,43 +213,53 @@ class CourseDetailViewModel extends ChangeNotifier {
     required String startTime,
     required String endTime,
     required String classroom,
+    ScheduleSessionType sessionType = ScheduleSessionType.lecture,
   }) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await scheduleRepository.updateSchedule(
         scheduleId: scheduleId,
         weekday: weekday,
         startTime: startTime,
         endTime: endTime,
         classroom: classroom,
+        sessionType: sessionType,
       );
+      await courseRepository.load();
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error('CourseDetailViewModel', 'Gagal mengubah jadwal', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal memperbarui jadwal kuliah. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> deleteSchedule(int scheduleId) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await scheduleRepository.deleteSchedule(scheduleId);
+      await courseRepository.load();
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error('CourseDetailViewModel', 'Gagal menghapus jadwal', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus jadwal kuliah. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -214,7 +274,7 @@ class CourseDetailViewModel extends ChangeNotifier {
   }) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await courseRepository.addAssessmentComponent(
         courseId: courseId,
         name: name,
@@ -225,14 +285,22 @@ class CourseDetailViewModel extends ChangeNotifier {
         validateTotalWeight: true,
       );
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Gagal menambah komponen penilaian',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menambah komponen penilaian. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -245,7 +313,7 @@ class CourseDetailViewModel extends ChangeNotifier {
   }) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await courseRepository.updateAssessmentComponent(
         componentId: componentId,
         name: name,
@@ -255,31 +323,47 @@ class CourseDetailViewModel extends ChangeNotifier {
         validateTotalWeight: true,
       );
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Gagal memperbarui komponen penilaian',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal memperbarui komponen penilaian. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> deleteAssessmentComponent(int componentId) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await courseRepository.deleteAssessmentComponent(componentId);
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error(
+        'CourseDetailViewModel',
+        'Gagal menghapus komponen penilaian',
+        e,
+        st,
+      );
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus komponen penilaian. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -290,38 +374,73 @@ class CourseDetailViewModel extends ChangeNotifier {
   }) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await courseRepository.recordAssessmentScore(
         componentId: componentId,
         score: score,
         notes: notes,
       );
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error('CourseDetailViewModel', 'Gagal menyimpan skor', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menyimpan skor penilaian. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> deleteScore(int componentId) async {
     try {
       _isLoading = true;
-      notifyListeners();
+      _safeNotify();
       await courseRepository.deleteAssessmentScore(componentId);
       load();
-      if (onCourseUpdated != null) await onCourseUpdated!();
       return true;
-    } on AppFailure catch (e) {
-      _errorMessage = e.message;
+    } catch (e, st) {
+      AppLogger.error('CourseDetailViewModel', 'Gagal menghapus skor', e, st);
+      _errorMessage = ErrorMapper.toUserMessage(
+        e,
+        fallback: 'Gagal menghapus skor penilaian. Silakan coba lagi.',
+      );
       return false;
     } finally {
       _isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> _handleEvent(AppEvent event) async {
+    switch (event) {
+      case CoursesChanged():
+      case SchedulesChanged():
+      case TasksChanged():
+      case GradingScaleChanged():
+        load();
+      case TermChanged():
+      case SettingsChanged():
+      case ProfileChanged():
+      case DayChanged():
+      case AppResumed():
+        break;
+    }
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_eventSub?.cancel());
+    super.dispose();
   }
 }

@@ -216,6 +216,7 @@ class _TasksViewState extends State<TasksView> {
                       final task = items[index];
                       return AssignmentCard(
                         item: task,
+                        referenceTime: vm.clock.now(),
                         onToggleComplete: () => vm.toggleCompleted(task.id),
                         onTap: () => context.pushNamed(
                           AppRoutes.taskDetail,

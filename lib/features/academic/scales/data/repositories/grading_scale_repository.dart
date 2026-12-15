@@ -1,6 +1,7 @@
 import '../../../../../core/database/app_database.dart';
 import '../../../../../core/database/database_schema.dart';
 import '../../../../../core/errors/app_failure.dart';
+import '../../../../../core/events/app_event_bus.dart';
 import '../../../../../core/utils/academic_calculator.dart';
 import '../../../../../core/utils/clock.dart';
 import '../models/grading_scale_item.dart';
@@ -54,10 +55,12 @@ abstract class GradingScaleRepository {
 class SqliteGradingScaleRepository implements GradingScaleRepository {
   SqliteGradingScaleRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<GradingScaleItem> _cachedScales = [];
 
@@ -190,6 +193,7 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     });
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
     return newId;
   }
 
@@ -255,6 +259,7 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     });
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -284,6 +289,7 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     });
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -323,6 +329,7 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     );
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -384,6 +391,7 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     });
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
   }
 
   @override
@@ -404,6 +412,7 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     });
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
     return id;
   }
 
@@ -417,5 +426,6 @@ class SqliteGradingScaleRepository implements GradingScaleRepository {
     );
 
     await load();
+    eventBus?.emit(const GradingScaleChanged());
   }
 }

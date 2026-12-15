@@ -61,7 +61,7 @@ class TaskDetailView extends StatelessWidget {
       );
     }
 
-    final now = DateTime.now();
+    final now = vm.clock.now();
     final status = task.statusAt(now);
     final isUrgent = task.isUrgentAt(now);
 
@@ -204,7 +204,10 @@ class TaskDetailView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Tenggat Waktu', style: AppTextStyles.titleSmall),
+                    const Text(
+                      'Tenggat Waktu',
+                      style: AppTextStyles.titleSmall,
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: [
@@ -262,7 +265,7 @@ class TaskDetailView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Catatan / Deskripsi',
                       style: AppTextStyles.titleSmall,
                     ),
@@ -287,7 +290,10 @@ class TaskDetailView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Informasi Catatan', style: AppTextStyles.titleSmall),
+                    const Text(
+                      'Informasi Catatan',
+                      style: AppTextStyles.titleSmall,
+                    ),
                     const SizedBox(height: AppSpacing.xs),
                     if (task.createdAt != null)
                       Padding(

@@ -1,6 +1,7 @@
 import 'package:ruangrencana/core/database/app_database.dart';
 import 'package:ruangrencana/core/database/database_schema.dart';
 import 'package:ruangrencana/core/errors/app_failure.dart';
+import 'package:ruangrencana/core/events/app_event_bus.dart';
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
 import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/core/utils/entity_id.dart';
@@ -42,10 +43,12 @@ class SqliteAssessmentComponentRepository
     implements AssessmentComponentRepository {
   SqliteAssessmentComponentRepository({
     required this.appDatabase,
+    this.eventBus,
     this.clock = const SystemClock(),
   });
 
   final AppDatabase appDatabase;
+  final AppEventBus? eventBus;
   final Clock clock;
 
   @override
@@ -91,7 +94,7 @@ class SqliteAssessmentComponentRepository
       }
     }
 
-    return db.transaction<int>((txn) async {
+    final compId = await db.transaction<int>((txn) async {
       final id = await txn.insert(DatabaseSchema.tableAssessmentComponents, {
         'course_id': cId,
         'component_name': name.trim(),
@@ -113,6 +116,8 @@ class SqliteAssessmentComponentRepository
 
       return id;
     });
+    eventBus?.emit(const CoursesChanged());
+    return compId;
   }
 
   @override
@@ -175,6 +180,7 @@ class SqliteAssessmentComponentRepository
       where: 'id = ?',
       whereArgs: [componentId],
     );
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -218,6 +224,7 @@ class SqliteAssessmentComponentRepository
         });
       }
     });
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -228,6 +235,7 @@ class SqliteAssessmentComponentRepository
       where: 'assessment_component_id = ?',
       whereArgs: [componentId],
     );
+    eventBus?.emit(const CoursesChanged());
   }
 
   @override
@@ -244,6 +252,7 @@ class SqliteAssessmentComponentRepository
         whereArgs: [componentId],
       );
     });
+    eventBus?.emit(const CoursesChanged());
   }
 
   static void _validateComponentInput({

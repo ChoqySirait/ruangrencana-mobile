@@ -1,67 +1,45 @@
-/// Utilitas pemformatan tanggal dan hari dalam Bahasa Indonesia
-/// tanpa memerlukan dependensi tambahan pada tahap inisialisasi.
+import 'package:intl/intl.dart';
+
+/// Utilitas pemformatan tanggal, hari, dan waktu dalam Bahasa Indonesia (`id_ID`)
+/// berbasis paket `intl` dengan dukungan format 24 jam maupun 12 jam.
 abstract final class DateFormatter {
-  static const List<String> _shortDays = [
-    'Sen',
-    'Sel',
-    'Rab',
-    'Kam',
-    'Jum',
-    'Sab',
-    'Min',
-  ];
+  static const String locale = 'id_ID';
 
-  static const List<String> _fullDays = [
-    'Senin',
-    'Selasa',
-    'Rabu',
-    'Kamis',
-    'Jumat',
-    'Sabtu',
-    'Minggu',
-  ];
-
-  static const List<String> _shortMonths = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
+  static DateTime _referenceForWeekday(int weekday) {
+    // 2026-01-05 adalah hari Senin (weekday == 1)
+    final safeWeekday = weekday.clamp(1, 7);
+    return DateTime(2026, 1, 5 + (safeWeekday - 1));
+  }
 
   /// Mengembalikan nama hari lengkap untuk weekday 1 (Senin) sampai 7 (Minggu).
   static String fullDayName(int weekday) {
-    final index = (weekday - 1).clamp(0, 6);
-    return _fullDays[index];
+    return DateFormat('EEEE', locale).format(_referenceForWeekday(weekday));
   }
 
   /// Mengembalikan singkatan hari untuk weekday 1 (Sen) sampai 7 (Min).
   static String shortDayName(int weekday) {
-    final index = (weekday - 1).clamp(0, 6);
-    return _shortDays[index];
+    final formatted = DateFormat(
+      'EEE',
+      locale,
+    ).format(_referenceForWeekday(weekday));
+    return formatted.length > 3 ? formatted.substring(0, 3) : formatted;
   }
 
   /// Format ringkas: "18 Nov 2026" dalam zona waktu lokal pengguna.
   static String shortDate(DateTime date) {
-    final local = date.toLocal();
-    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
-    return '${local.day} $month ${local.year}';
+    return DateFormat('d MMM yyyy', locale).format(date.toLocal());
   }
 
-  /// Format tanggal dengan waktu: "18 Nov, 23:59" dalam zona waktu lokal pengguna.
-  static String shortDateWithTime(DateTime date) {
+  /// Format bulan & tahun: "November 2026".
+  static String monthYear(DateTime date) {
+    return DateFormat('MMMM yyyy', locale).format(date.toLocal());
+  }
+
+  /// Format tanggal dengan waktu: "18 Nov, 23:59" (24 jam) atau "18 Nov, 11:59 PM" (12 jam).
+  static String shortDateWithTime(DateTime date, {bool use24Hour = true}) {
     final local = date.toLocal();
-    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
-    return '${local.day} $month, $hour:$minute';
+    final datePart = DateFormat('d MMM', locale).format(local);
+    return '$datePart, ${timeOnly(local, use24Hour: use24Hour)}';
   }
 
   /// Mengembalikan label relatif singkat terhadap [reference] dengan konsistensi waktu UTC.
@@ -83,29 +61,31 @@ abstract final class DateFormatter {
     return '${diff.inDays} hari lagi';
   }
 
-  /// Format waktu saja: "14:30"
-  static String timeOnly(DateTime date) {
+  /// Format waktu saja: "14:30" (24 jam) atau "02:30 PM" (12 jam).
+  static String timeOnly(DateTime date, {bool use24Hour = true}) {
     final local = date.toLocal();
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
+    final pattern = use24Hour ? 'HH:mm' : 'hh:mm a';
+    return DateFormat(pattern, locale).format(local);
   }
 
-  /// Format tanggal lengkap: "Senin, 18 Nov 2026"
+  /// Memformat string jam `HH:mm` sesuai preferensi 24 jam / 12 jam.
+  static String formatTimeString(String hhmm, {bool use24Hour = true}) {
+    final parts = hhmm.trim().split(':');
+    if (parts.length != 2) return hhmm;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return hhmm;
+    return timeOnly(DateTime(2026, 1, 1, h, m), use24Hour: use24Hour);
+  }
+
+  /// Format tanggal lengkap: "Senin, 18 Nov 2026".
   static String fullDate(DateTime date) {
-    final local = date.toLocal();
-    final dayName = fullDayName(local.weekday);
-    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
-    return '$dayName, ${local.day} $month ${local.year}';
+    return DateFormat('EEEE, d MMM yyyy', locale).format(date.toLocal());
   }
 
-  /// Format tanggal lengkap dengan waktu: "Senin, 18 Nov 2026, 23:59"
-  static String fullDateWithTime(DateTime date) {
+  /// Format tanggal lengkap dengan waktu: "Senin, 18 Nov 2026, 23:59".
+  static String fullDateWithTime(DateTime date, {bool use24Hour = true}) {
     final local = date.toLocal();
-    final dayName = fullDayName(local.weekday);
-    final month = _shortMonths[(local.month - 1).clamp(0, 11)];
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
-    return '$dayName, ${local.day} $month ${local.year}, $hour:$minute';
+    return '${fullDate(local)}, ${timeOnly(local, use24Hour: use24Hour)}';
   }
 }

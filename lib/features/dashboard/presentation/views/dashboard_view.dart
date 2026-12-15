@@ -198,6 +198,7 @@ class DashboardView extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: AssignmentCard(
                     item: task,
+                    referenceTime: dashboardVm.clock.now(),
                     onToggleComplete: () => tasksVm.toggleCompleted(task.id),
                     onTap: () => context.pushNamed(
                       AppRoutes.taskDetail,
