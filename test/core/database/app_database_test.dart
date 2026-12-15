@@ -148,7 +148,10 @@ void main() {
 
     test('melemparkan AppFailure jika terjadi jeda urutan migrasi', () async {
       final manager = DatabaseMigrationManager([
-        _TestMigration(from: 2, to: 3), // Jeda: tidak ada migrasi dari 1 ke 2
+        const _TestMigration(
+          from: 2,
+          to: 3,
+        ), // Jeda: tidak ada migrasi dari 1 ke 2
       ]);
 
       final appDb = AppDatabase(databaseFactory: databaseFactoryFfi);
