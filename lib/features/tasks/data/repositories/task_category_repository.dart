@@ -124,7 +124,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
     });
 
     await load();
-    eventBus?.emit(const TasksChanged());
+    eventBus?.emit(const TasksChanged(categoriesChanged: true));
     return id;
   }
 
@@ -183,7 +183,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
       );
     }
     await load();
-    eventBus?.emit(const TasksChanged());
+    eventBus?.emit(const TasksChanged(categoriesChanged: true));
   }
 
   @override
@@ -201,7 +201,7 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
       }
     });
     await load();
-    eventBus?.emit(const TasksChanged());
+    eventBus?.emit(const TasksChanged(categoriesChanged: true));
   }
 
   @override
@@ -237,14 +237,18 @@ class SqliteTaskCategoryRepository implements TaskCategoryRepository {
       whereArgs: [id],
     );
     await load();
-    eventBus?.emit(const TasksChanged());
+    eventBus?.emit(const TasksChanged(categoriesChanged: true));
   }
 }
 
 /// Implementasi in-memory untuk pengujian terisolasi.
 class InMemoryTaskCategoryRepository implements TaskCategoryRepository {
-  InMemoryTaskCategoryRepository({this.clock = const SystemClock()});
+  InMemoryTaskCategoryRepository({
+    this.eventBus,
+    this.clock = const SystemClock(),
+  });
 
+  final AppEventBus? eventBus;
   final Clock clock;
   final List<TaskCategoryItem> _categories = [];
 

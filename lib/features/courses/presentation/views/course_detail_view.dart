@@ -9,6 +9,7 @@ import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
 import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
 import 'package:ruangrencana/core/events/app_event_bus.dart';
+import 'package:ruangrencana/core/utils/date_formatter.dart';
 import 'package:ruangrencana/core/widgets/app_bottom_sheet.dart';
 import 'package:ruangrencana/core/widgets/app_card.dart';
 import 'package:ruangrencana/core/widgets/app_snackbar.dart';
@@ -27,6 +28,7 @@ import 'package:ruangrencana/features/schedule/data/repositories/schedule_reposi
 import 'package:ruangrencana/features/tasks/data/repositories/task_repository.dart';
 import 'package:ruangrencana/features/tasks/presentation/view_models/tasks_view_model.dart';
 import 'package:ruangrencana/features/tasks/presentation/widgets/assignment_card.dart';
+import 'package:ruangrencana/features/tasks/presentation/widgets/quick_add_task_sheet.dart';
 
 /// Layar sekunder Detail Mata Kuliah: informasi kelas, jadwal sesi mingguan,
 /// komponen bobot penilaian, pencatatan nilai, status nilai sementara/akhir,
@@ -519,7 +521,10 @@ class _CourseDetailBody extends StatelessWidget {
           SectionHeader(
             title: 'Tugas Mata Kuliah',
             actionLabel: 'Tambah tugas',
-            onActionTap: () => context.pushNamed(AppRoutes.addTask),
+            onActionTap: () => showQuickAddTaskSheet(
+              context: context,
+              initialCourseId: course.id,
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           if (courseTasks.isEmpty)
@@ -530,7 +535,10 @@ class _CourseDetailBody extends StatelessWidget {
               description: 'Catat tugas atau praktikum untuk mata kuliah ini agar tenggatnya terpantau.',
               actionLabel: 'Tambah Tugas',
               actionIcon: Icons.add_rounded,
-              onAction: () => context.pushNamed(AppRoutes.addTask),
+              onAction: () => showQuickAddTaskSheet(
+                context: context,
+                initialCourseId: course.id,
+              ),
             )
           else
             ...courseTasks.map(
@@ -539,9 +547,42 @@ class _CourseDetailBody extends StatelessWidget {
                 child: AssignmentCard(
                   item: task,
                   referenceTime: tasksVm.clock.now(),
-                  onToggleComplete: () => tasksVm.toggleCompleted(task.id),
+                  urgentThresholdHours: tasksVm.urgentThresholdHours,
+                  use24HourFormat: tasksVm.use24HourFormat,
+                  onToggleComplete: () async {
+                    final res = await tasksVm.toggleCompleted(task.id);
+                    if (!context.mounted) return;
+                    if (!res.succeeded) {
+                      AppSnackbar.show(
+                        context,
+                        res.errorMessage ?? 'Gagal memperbarui status tugas.',
+                        isError: true,
+                      );
+                      return;
+                    }
+                    final nextTask = res.generatedNextTask;
+                    final msg = res.isNowCompleted
+                        ? (nextTask != null && nextTask.dueDate != null
+                              ? 'Tugas selesai. Jadwal berikutnya dibuat untuk ${DateFormatter.shortDate(nextTask.dueDate!)}.'
+                              : 'Tugas "${task.title}" ditandai selesai.')
+                        : 'Tugas "${task.title}" dibuka kembali.';
+                    AppSnackbar.show(
+                      context,
+                      msg,
+                      onUndo: () {
+                        if (res.isNowCompleted) {
+                          tasksVm.undoCompletion(
+                            task.id,
+                            generatedNextTaskId: nextTask?.id,
+                          );
+                        } else {
+                          tasksVm.markCompleted(task.id);
+                        }
+                      },
+                    );
+                  },
                   onTap: () => context.pushNamed(
-                    AppRoutes.editTask,
+                    AppRoutes.taskDetail,
                     pathParameters: {'taskId': task.id},
                   ),
                 ),

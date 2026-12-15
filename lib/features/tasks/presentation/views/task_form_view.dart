@@ -2,30 +2,35 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/app_text_styles.dart';
 import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/utils/clock.dart';
-import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/date_picker_helper.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/motion/app_haptics.dart';
 import '../../../courses/data/models/course_item.dart';
 import '../../../courses/data/repositories/course_repository.dart';
 import '../../data/models/assignment_item.dart';
+import '../../data/models/assignment_subtask_item.dart';
+import '../../data/models/task_filter_state.dart';
+import '../../data/repositories/task_category_repository.dart';
 import '../view_models/tasks_view_model.dart';
+import '../widgets/task_category_picker_sheet.dart';
+import '../widgets/task_form_fields.dart';
+import '../widgets/task_reminders_recurrence_section.dart';
+import '../widgets/task_subtasks_editor.dart';
 
-/// Layar untuk menambahkan tugas baru atau mengubah data tugas yang ada.
+/// Form halaman penuh Tugas 2.0: judul, mata kuliah (berwarna / Pribadi),
+/// kategori (dengan tambah baru langsung), tenggat 24/12 jam (opsional),
+/// prioritas, subtugas drag-reorder, multi-pengingat, pengulangan, catatan,
+/// serta peringatan "perubahan belum disimpan" saat keluar.
 class TaskFormView extends StatefulWidget {
-  const TaskFormView({this.taskId, super.key});
+  const TaskFormView({this.taskId, this.initialDraft, super.key});
 
-  /// Jika `null`, form beroperasi dalam mode Tambah Tugas.
-  /// Jika terisi, form beroperasi dalam mode Ubah Tugas.
   final String? taskId;
+  final TaskFormDraft? initialDraft;
 
   bool get isEditMode => taskId != null;
 
@@ -40,9 +45,17 @@ class _TaskFormViewState extends State<TaskFormView> {
 
   late List<CourseItem> _courses;
   String? _selectedCourseId;
+  int? _selectedCategoryId;
   DateTime? _selectedDueDate;
   late AssignmentPriority _selectedPriority;
+  late List<AssignmentSubtaskItem> _subtasks;
+  late List<int> _reminderOffsets;
+  TaskRecurrenceRule? _recurrenceRule;
+
   AssignmentItem? _editingItem;
+  bool _isDirty = false;
+  bool _allowPop = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -54,21 +67,49 @@ class _TaskFormViewState extends State<TaskFormView> {
         : null;
 
     if (_editingItem != null) {
-      _titleController.text = _editingItem!.title;
-      _notesController.text = _editingItem!.notes;
-      final existingCourseId = _editingItem!.courseId;
+      final item = _editingItem!;
+      _titleController.text = item.title;
+      _notesController.text = item.notes;
       _selectedCourseId =
-          existingCourseId != null &&
-              _courses.any((c) => c.id == existingCourseId)
-          ? existingCourseId
+          item.courseId != null && _courses.any((c) => c.id == item.courseId)
+          ? item.courseId
           : null;
-      _selectedDueDate = _editingItem!.dueDate;
-      _selectedPriority = _editingItem!.priority;
+      _selectedCategoryId = item.categoryId;
+      _selectedDueDate = item.dueDate;
+      _selectedPriority = item.priority;
+      _subtasks = List<AssignmentSubtaskItem>.from(item.subtasks);
+      _reminderOffsets = List<int>.from(item.reminderOffsets);
+      _recurrenceRule = item.recurrenceRule;
+    } else if (widget.initialDraft != null) {
+      final draft = widget.initialDraft!;
+      final now = context.read<Clock>().now();
+      _titleController.text = draft.title;
+      _notesController.text = draft.notes;
+      _selectedCourseId =
+          draft.courseId != null && _courses.any((c) => c.id == draft.courseId)
+          ? draft.courseId
+          : null;
+      _selectedCategoryId = draft.categoryId;
+      _selectedDueDate = draft.hasExplicitDueDate
+          ? draft.dueDate
+          : (draft.dueDate ??
+                DateTime(now.year, now.month, now.day + 2, 23, 59));
+      _selectedPriority = draft.priority;
+      _subtasks = List<AssignmentSubtaskItem>.from(draft.subtasks);
+      _reminderOffsets = List<int>.from(
+        draft.reminderOffsets ??
+            (_selectedDueDate != null
+                ? tasksVm.defaultReminderOffsets
+                : const []),
+      );
+      _recurrenceRule = draft.recurrenceRule;
+      _isDirty = draft.title.trim().isNotEmpty || draft.notes.trim().isNotEmpty;
     } else {
-      _selectedCourseId = _courses.isNotEmpty ? _courses.first.id : null;
       final now = context.read<Clock>().now();
       _selectedDueDate = DateTime(now.year, now.month, now.day + 2, 23, 59);
       _selectedPriority = AssignmentPriority.medium;
+      _subtasks = [];
+      _reminderOffsets = List<int>.from(tasksVm.defaultReminderOffsets);
     }
   }
 
@@ -77,6 +118,28 @@ class _TaskFormViewState extends State<TaskFormView> {
     _titleController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  void _markDirty() {
+    if (!_isDirty) setState(() => _isDirty = true);
+  }
+
+  Future<void> _handleBackAttempt() async {
+    if (!_isDirty || _allowPop) {
+      if (mounted) context.pop();
+      return;
+    }
+    final discard = await showConfirmSheet(
+      context: context,
+      title: 'Perubahan Belum Disimpan',
+      message: 'Isian tugas yang belum disimpan akan hilang jika Anda keluar sekarang.',
+      confirmLabel: 'Buang Perubahan',
+      cancelLabel: 'Lanjutkan Mengisi',
+    );
+    if (discard && mounted) {
+      setState(() => _allowPop = true);
+      context.pop();
+    }
   }
 
   Future<void> _pickDueDate() async {
@@ -91,8 +154,11 @@ class _TaskFormViewState extends State<TaskFormView> {
       firstDate: range.firstDate,
       lastDate: range.lastDate,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
+    final tasksVm = context.read<TasksViewModel>();
+    final wasNull = _selectedDueDate == null;
     setState(() {
+      _isDirty = true;
       _selectedDueDate = DateTime(
         picked.year,
         picked.month,
@@ -100,6 +166,9 @@ class _TaskFormViewState extends State<TaskFormView> {
         base.hour,
         base.minute,
       );
+      if (wasNull && _reminderOffsets.isEmpty && !widget.isEditMode) {
+        _reminderOffsets = List<int>.from(tasksVm.defaultReminderOffsets);
+      }
     });
   }
 
@@ -111,8 +180,9 @@ class _TaskFormViewState extends State<TaskFormView> {
       context: context,
       initialTime: TimeOfDay(hour: base.hour, minute: base.minute),
     );
-    if (pickedTime == null) return;
+    if (pickedTime == null || !mounted) return;
     setState(() {
+      _isDirty = true;
       _selectedDueDate = DateTime(
         base.year,
         base.month,
@@ -123,19 +193,52 @@ class _TaskFormViewState extends State<TaskFormView> {
     });
   }
 
+  void _clearDueDate() {
+    AppHaptics.selection();
+    setState(() {
+      _isDirty = true;
+      _selectedDueDate = null;
+      _reminderOffsets = [];
+      _recurrenceRule = null;
+    });
+  }
+
+  Future<void> _pickCategory() async {
+    AppHaptics.selection();
+    final result = await showTaskCategoryPickerSheet(
+      context: context,
+      selectedCategoryId: _selectedCategoryId,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _isDirty = true;
+      _selectedCategoryId = result.cleared ? null : result.categoryId;
+    });
+  }
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSaving || !_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
 
     CourseItem? selectedCourse;
-    if (_selectedCourseId != null) {
-      for (final course in _courses) {
-        if (course.id == _selectedCourseId) {
-          selectedCourse = course;
-          break;
-        }
+    for (final course in _courses) {
+      if (course.id == _selectedCourseId) {
+        selectedCourse = course;
+        break;
       }
     }
+
+    final catRepo = context.read<TaskCategoryRepository>();
+    final selectedCategory = _selectedCategoryId != null
+        ? catRepo.getCategoryById(_selectedCategoryId!)
+        : null;
     final tasksVm = context.read<TasksViewModel>();
+    final effectiveReminders = _selectedDueDate == null
+        ? const <int>[]
+        : _reminderOffsets;
+    final effectiveRecurrence = _selectedDueDate == null
+        ? null
+        : _recurrenceRule;
 
     final bool saved;
     if (_editingItem != null) {
@@ -145,9 +248,17 @@ class _TaskFormViewState extends State<TaskFormView> {
           courseId: selectedCourse?.id,
           courseName: selectedCourse?.name ?? '',
           courseCode: selectedCourse?.code ?? '',
+          courseColorValue: selectedCourse?.colorValue,
+          categoryId: selectedCategory?.id,
+          categoryName: selectedCategory?.name,
+          categoryColorValue: selectedCategory?.colorValue,
+          categoryIconKey: selectedCategory?.iconKey,
           dueDate: _selectedDueDate,
           priority: _selectedPriority,
           notes: _notesController.text.trim(),
+          subtasks: _subtasks,
+          reminderOffsets: effectiveReminders,
+          recurrenceRule: effectiveRecurrence,
         ),
       );
     } else {
@@ -156,47 +267,57 @@ class _TaskFormViewState extends State<TaskFormView> {
         courseId: selectedCourse?.id,
         courseName: selectedCourse?.name ?? '',
         courseCode: selectedCourse?.code ?? '',
+        courseColorValue: selectedCourse?.colorValue,
+        categoryId: selectedCategory?.id,
         dueDate: _selectedDueDate,
         priority: _selectedPriority,
         notes: _notesController.text.trim(),
+        subtasks: _subtasks,
+        reminderOffsets: effectiveReminders,
+        recurrenceRule: effectiveRecurrence,
       );
       saved = created != null;
     }
 
-    if (mounted) {
-      if (!saved) {
-        AppSnackbar.show(
-          context,
-          tasksVm.errorMessage ?? 'Gagal menyimpan tugas.',
-          isError: true,
-        );
-        return;
-      }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (!saved) {
       AppSnackbar.show(
         context,
-        widget.isEditMode
-            ? 'Perubahan tugas berhasil disimpan.'
-            : 'Tugas baru berhasil disimpan.',
+        tasksVm.errorMessage ?? 'Gagal menyimpan tugas.',
+        isError: true,
       );
-      context.pop();
+      return;
     }
+
+    AppHaptics.light();
+    AppSnackbar.show(
+      context,
+      widget.isEditMode
+          ? 'Perubahan tugas berhasil disimpan.'
+          : 'Tugas baru berhasil disimpan.',
+    );
+    setState(() => _allowPop = true);
+    context.pop();
   }
 
   Future<void> _confirmDelete() async {
     final target = _editingItem;
     if (target == null) return;
-
     final confirmed = await showConfirmSheet(
       context: context,
       title: 'Hapus Tugas',
       message: 'Apakah Anda yakin ingin menghapus "${target.title}"?',
       confirmLabel: 'Hapus Tugas',
     );
-
     if (confirmed && mounted) {
-      await context.read<TasksViewModel>().deleteAssignment(target.id);
-      if (mounted) {
+      final deleted = await context.read<TasksViewModel>().deleteAssignment(
+        target.id,
+      );
+      if (mounted && deleted != null) {
         AppSnackbar.show(context, 'Tugas "${target.title}" berhasil dihapus.');
+        setState(() => _allowPop = true);
         context.pop();
       }
     }
@@ -205,233 +326,191 @@ class _TaskFormViewState extends State<TaskFormView> {
   @override
   Widget build(BuildContext context) {
     final isNotFound = widget.isEditMode && _editingItem == null;
-    final colorScheme = context.colorScheme;
+    final tasksVm = context.watch<TasksViewModel>();
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
+    final selectedCategory = _selectedCategoryId != null
+        ? context.read<TaskCategoryRepository>().getCategoryById(
+            _selectedCategoryId!,
+          )
+        : null;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.isEditMode ? 'Ubah Tugas' : 'Tambah Tugas'),
-        actions: [
-          if (widget.isEditMode && _editingItem != null)
-            IconButton(
-              icon: Icon(Icons.delete_outline_rounded, color: semantic.danger),
-              tooltip: 'Hapus Tugas',
-              onPressed: _confirmDelete,
-            ),
-        ],
-      ),
-      body: isNotFound
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: EmptyState(
-                  icon: Icons.search_off_rounded,
-                  title: 'Tugas Tidak Ditemukan',
-                  description: 'Data tugas tidak tersedia atau telah dihapus.',
-                  actionLabel: 'Kembali',
-                  onAction: () => context.pop(),
+    return PopScope(
+      canPop: _allowPop || !_isDirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBackAttempt();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.isEditMode ? 'Ubah Tugas' : 'Tambah Tugas'),
+          actions: [
+            if (widget.isEditMode && _editingItem != null)
+              IconButton(
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: semantic.danger,
+                ),
+                tooltip: 'Hapus Tugas',
+                onPressed: _confirmDelete,
+              ),
+          ],
+        ),
+        body: isNotFound
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: EmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'Tugas Tidak Ditemukan',
+                    description:
+                        'Data tugas tidak tersedia atau telah dihapus.',
+                    actionLabel: 'Kembali',
+                    onAction: () => context.pop(),
+                  ),
+                ),
+              )
+            : Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
+                  children: [
+                    Text('Judul Tugas', style: textTheme.labelLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    TextFormField(
+                      controller: _titleController,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      onChanged: (_) => _markDirty(),
+                      decoration: const InputDecoration(
+                        hintText: 'Contoh: Laporan Praktikum Basis Data',
+                      ),
+                      validator: (value) =>
+                          (value == null || value.trim().isEmpty)
+                          ? 'Judul tugas wajib diisi.'
+                          : null,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Mata Kuliah (Opsional)', style: textTheme.labelLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    TaskCourseDropdownField(
+                      courses: _courses,
+                      selectedCourseId: _selectedCourseId,
+                      onChanged: (value) => setState(() {
+                        _isDirty = true;
+                        _selectedCourseId = value;
+                      }),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Kategori (Opsional)', style: textTheme.labelLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    TaskCategorySelectorTile(
+                      category: selectedCategory,
+                      onTap: _pickCategory,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Tenggat Waktu',
+                            style: textTheme.labelLarge,
+                          ),
+                        ),
+                        if (_selectedDueDate != null)
+                          TextButton(
+                            onPressed: _clearDueDate,
+                            child: const Text('Hapus tenggat'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    TaskDueDateTimeRow(
+                      dueDate: _selectedDueDate,
+                      use24Hour: tasksVm.use24HourFormat,
+                      onPickDate: _pickDueDate,
+                      onPickTime: _pickDueTime,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Prioritas', style: textTheme.labelLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    SegmentedButton<AssignmentPriority>(
+                      showSelectedIcon: false,
+                      segments: AssignmentPriority.values
+                          .map(
+                            (p) => ButtonSegment<AssignmentPriority>(
+                              value: p,
+                              label: Text(
+                                p.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      selected: {_selectedPriority},
+                      onSelectionChanged: (selected) {
+                        AppHaptics.selection();
+                        setState(() {
+                          _isDirty = true;
+                          _selectedPriority = selected.first;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TaskSubtasksEditor(
+                      subtasks: _subtasks,
+                      onChanged: (next) => setState(() {
+                        _isDirty = true;
+                        _subtasks = next;
+                      }),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TaskRemindersRecurrenceSection(
+                      dueDate: _selectedDueDate,
+                      reminderOffsets: _reminderOffsets,
+                      recurrenceRule: _recurrenceRule,
+                      onRemindersChanged: (next) => setState(() {
+                        _isDirty = true;
+                        _reminderOffsets = next;
+                      }),
+                      onRecurrenceChanged: (next) => setState(() {
+                        _isDirty = true;
+                        _recurrenceRule = next;
+                      }),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Catatan / Instruksi (Opsional)',
+                      style: textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    TextFormField(
+                      controller: _notesController,
+                      maxLines: 4,
+                      minLines: 3,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.newline,
+                      onChanged: (_) => _markDirty(),
+                      decoration: const InputDecoration(
+                        hintText: 'Tambahkan instruksi pengumpulan, tautan referensi, atau poin penting...',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton(
+                      onPressed: _isSaving ? null : _submit,
+                      child: Text(
+                        _isSaving
+                            ? 'Menyimpan…'
+                            : (widget.isEditMode
+                                  ? 'Simpan Perubahan'
+                                  : 'Simpan Tugas'),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
                 ),
               ),
-            )
-          : Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
-                children: [
-                  if (_courses.isEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: semantic.warningContainer,
-                        borderRadius: AppRadius.circularSm,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: semantic.onWarningContainer,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              'Belum ada mata kuliah aktif di semester ini. Tugas tetap bisa disimpan sebagai tugas pribadi.',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: semantic.onWarningContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                  Text('Judul Tugas', style: textTheme.labelLarge),
-                  const SizedBox(height: AppSpacing.xs),
-                  TextFormField(
-                    controller: _titleController,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      hintText: 'Contoh: Laporan Praktikum Basis Data',
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Judul tugas wajib diisi.';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  Text('Mata Kuliah (Opsional)', style: textTheme.labelLarge),
-                  const SizedBox(height: AppSpacing.xs),
-                  DropdownButtonFormField<String?>(
-                    initialValue: _selectedCourseId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      hintText: 'Pilih mata kuliah atau tugas pribadi',
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Pribadi / Tanpa Mata Kuliah'),
-                      ),
-                      ..._courses.map(
-                        (course) => DropdownMenuItem<String?>(
-                          value: course.id,
-                          child: Text(
-                            '${course.code} — ${course.name}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      setState(() => _selectedCourseId = value);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  Text('Tenggat Waktu', style: textTheme.labelLarge),
-                  const SizedBox(height: AppSpacing.xs),
-                  Builder(
-                    builder: (context) {
-                      final dateCard = AppCard(
-                        padding: EdgeInsets.zero,
-                        child: ListTile(
-                          dense: true,
-                          leading: Icon(
-                            Icons.calendar_today_outlined,
-                            size: 20,
-                            color: colorScheme.primary,
-                          ),
-                          title: Text('Tanggal', style: textTheme.bodySmall),
-                          subtitle: Text(
-                            _selectedDueDate != null
-                                ? DateFormatter.shortDate(_selectedDueDate!)
-                                : 'Tanpa tenggat',
-                            style: AppTypography.tabular(
-                              textTheme.labelMedium?.copyWith(
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          onTap: _pickDueDate,
-                        ),
-                      );
-                      final timeCard = AppCard(
-                        padding: EdgeInsets.zero,
-                        child: ListTile(
-                          dense: true,
-                          leading: Icon(
-                            Icons.access_time_rounded,
-                            size: 20,
-                            color: colorScheme.primary,
-                          ),
-                          title: Text('Jam', style: textTheme.bodySmall),
-                          subtitle: Text(
-                            _selectedDueDate != null
-                                ? DateFormatter.timeOnly(_selectedDueDate!)
-                                : '-',
-                            style: AppTypography.tabular(
-                              textTheme.labelMedium?.copyWith(
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          onTap: _pickDueTime,
-                        ),
-                      );
-                      if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.5) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            dateCard,
-                            const SizedBox(height: AppSpacing.xs),
-                            timeCard,
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: dateCard),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(child: timeCard),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  Text('Prioritas', style: textTheme.labelLarge),
-                  const SizedBox(height: AppSpacing.xs),
-                  SegmentedButton<AssignmentPriority>(
-                    showSelectedIcon: false,
-                    segments: AssignmentPriority.values
-                        .map(
-                          (p) => ButtonSegment<AssignmentPriority>(
-                            value: p,
-                            label: Text(
-                              p.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    selected: {_selectedPriority},
-                    onSelectionChanged: (selected) {
-                      AppHaptics.selection();
-                      setState(() => _selectedPriority = selected.first);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  Text(
-                    'Catatan / Instruksi (Opsional)',
-                    style: textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  TextFormField(
-                    controller: _notesController,
-                    maxLines: 3,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      hintText: 'Tambahkan instruksi pengumpulan, format berkas, atau poin penting...',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  FilledButton(
-                    onPressed: _submit,
-                    child: Text(
-                      widget.isEditMode ? 'Simpan Perubahan' : 'Simpan Tugas',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                ],
-              ),
-            ),
+      ),
     );
   }
 }

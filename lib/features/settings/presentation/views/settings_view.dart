@@ -21,6 +21,9 @@ class SettingsView extends StatelessWidget {
     final appearanceSummary = context.select<SettingsViewModel, String>(
       (vm) => vm.appearanceSummary,
     );
+    final taskSummary = context.select<SettingsViewModel, String>(
+      (vm) => vm.taskSettingsSummary,
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),
@@ -42,6 +45,13 @@ class SettingsView extends StatelessWidget {
                       'Tema terang/gelap, warna aksen, ukuran teks, animasi',
                   valueLabel: appearanceSummary,
                   onTap: () => context.pushNamed(AppRoutes.appearanceSettings),
+                ),
+                SettingsTile(
+                  leadingIcon: Icons.task_alt_rounded,
+                  title: 'Tugas',
+                  subtitle: 'Pengelompokan, urutan, batas mendesak, pengingat, kategori',
+                  valueLabel: taskSummary,
+                  onTap: () => context.pushNamed(AppRoutes.taskSettings),
                 ),
               ],
             ),

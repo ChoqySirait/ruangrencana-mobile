@@ -9,6 +9,8 @@ import '../../../../core/utils/entity_id.dart';
 import '../models/assignment_item.dart';
 import '../models/assignment_subtask_item.dart';
 
+export 'in_memory_task_repository.dart';
+
 /// Kontrak akses dan manipulasi data tugas akademik maupun pribadi.
 abstract class TaskRepository {
   List<AssignmentItem> getAllAssignments();
@@ -18,14 +20,28 @@ abstract class TaskRepository {
 
   /// Menambahkan tugas baru dan mengembalikan entitas dengan ID definitif dari penyimpanan.
   Future<AssignmentItem> addAssignment(AssignmentItem item);
+
+  /// Memulihkan tugas yang baru dihapus (untuk aksi Urungkan) dengan menjaga
+  /// seluruh subtugas, pengingat, dan ID asli bila masih tersedia.
+  Future<AssignmentItem> restoreAssignment(AssignmentItem item);
+
   Future<void> updateAssignment(AssignmentItem item);
   Future<void> toggleCompleted(String id);
   Future<void> markCompleted(String id);
   Future<void> reopenAssignment(String id);
+
+  /// Memperbarui status selesai satu subtugas secara langsung tanpa menulis ulang seluruh tabel.
+  Future<AssignmentItem?> toggleSubtask(
+    String assignmentId,
+    int subtaskId,
+    bool isDone,
+  );
+
   Future<void> deleteAssignment(String id);
 }
 
-/// Implementasi repositori tugas berbasis SQLite (`sqflite`) untuk skema v2.
+/// Implementasi repositori tugas berbasis SQLite (`sqflite`) untuk skema v2
+/// dengan pembaruan cache inkremental (tanpa me-reload seluruh tabel pada tiap mutasi — K5).
 class SqliteTaskRepository implements TaskRepository {
   SqliteTaskRepository({
     required this.appDatabase,
@@ -38,10 +54,24 @@ class SqliteTaskRepository implements TaskRepository {
   final Clock clock;
   final List<AssignmentItem> _cachedAssignments = [];
 
+  static const String _selectAssignmentColumns =
+      '''
+      SELECT a.id, a.course_id, a.category_id, a.title, a.description,
+             a.due_at, a.priority, a.status, a.completed_at,
+             a.recurrence_rule, a.recurrence_parent_id,
+             a.created_at, a.updated_at,
+             c.course_name, c.course_code, c.color_value AS course_color_value,
+             tc.name AS category_name, tc.color_value AS category_color_value,
+             tc.icon_key AS category_icon_key
+      FROM ${DatabaseSchema.tableAssignments} a
+      LEFT JOIN ${DatabaseSchema.tableCourses} c ON c.id = a.course_id
+      LEFT JOIN ${DatabaseSchema.tableTaskCategories} tc ON tc.id = a.category_id
+  ''';
+
   @override
   List<AssignmentItem> getAllAssignments() {
     final sorted = List<AssignmentItem>.from(_cachedAssignments)
-      ..sort(_compareDueDatesNullableLast);
+      ..sort(compareDueDatesNullableLast);
     return List.unmodifiable(sorted);
   }
 
@@ -65,15 +95,7 @@ class SqliteTaskRepository implements TaskRepository {
     final db = await appDatabase.database;
 
     final rows = await db.rawQuery('''
-      SELECT a.id, a.course_id, a.category_id, a.title, a.description,
-             a.due_at, a.priority, a.status, a.completed_at,
-             a.recurrence_rule, a.recurrence_parent_id,
-             a.created_at, a.updated_at,
-             c.course_name, c.course_code, c.color_value AS course_color_value,
-             tc.name AS category_name, tc.color_value AS category_color_value
-      FROM ${DatabaseSchema.tableAssignments} a
-      LEFT JOIN ${DatabaseSchema.tableCourses} c ON c.id = a.course_id
-      LEFT JOIN ${DatabaseSchema.tableTaskCategories} tc ON tc.id = a.category_id
+      $_selectAssignmentColumns
       ORDER BY a.due_at IS NULL ASC, a.due_at ASC, a.id ASC
     ''');
 
@@ -86,17 +108,7 @@ class SqliteTaskRepository implements TaskRepository {
       final aId = sr['assignment_id'] as int;
       subtasksByAssignment
           .putIfAbsent(aId, () => [])
-          .add(
-            AssignmentSubtaskItem(
-              id: sr['id'] as int,
-              assignmentId: EntityId.fromInt(aId),
-              title: sr['title'] as String,
-              isDone: (sr['is_done'] as int? ?? 0) == 1,
-              sortOrder: (sr['sort_order'] as int?) ?? 0,
-              createdAt: _parseOptionalLocal(sr['created_at'] as String?),
-              updatedAt: _parseOptionalLocal(sr['updated_at'] as String?),
-            ),
-          );
+          .add(_mapSubtaskRow(sr, aId));
     }
 
     final reminderRows = await db.query(
@@ -114,45 +126,10 @@ class SqliteTaskRepository implements TaskRepository {
     final loaded = rows
         .map((r) {
           final idInt = r['id'] as int;
-          final rawCourseId = r['course_id'] as int?;
-          final rawParentId = r['recurrence_parent_id'] as int?;
-          final priority = switch (r['priority'] as String?) {
-            'high' => AssignmentPriority.high,
-            'medium' => AssignmentPriority.medium,
-            _ => AssignmentPriority.low,
-          };
-
-          return AssignmentItem(
-            id: EntityId.fromInt(idInt),
-            title: r['title'] as String,
-            courseId: rawCourseId != null
-                ? EntityId.fromInt(rawCourseId)
-                : null,
-            courseName: (r['course_name'] as String?) ?? '',
-            courseCode: (r['course_code'] as String?) ?? '',
-            courseColorValue: r['course_color_value'] as int?,
-            categoryId: r['category_id'] as int?,
-            categoryName: r['category_name'] as String?,
-            categoryColorValue: r['category_color_value'] as int?,
-            dueDate: _parseOptionalLocal(r['due_at'] as String?),
-            priority: priority,
-            isCompleted: (r['status'] as String?) == 'completed',
-            notes: (r['description'] as String?) ?? '',
-            subtasks: List.unmodifiable(
-              subtasksByAssignment[idInt] ?? const [],
-            ),
-            reminderOffsets: List.unmodifiable(
-              remindersByAssignment[idInt] ?? const [],
-            ),
-            recurrenceRule: TaskRecurrenceRule.tryParseJson(
-              r['recurrence_rule'] as String?,
-            ),
-            recurrenceParentId: rawParentId != null
-                ? EntityId.fromInt(rawParentId)
-                : null,
-            createdAt: _parseOptionalLocal(r['created_at'] as String?),
-            updatedAt: _parseOptionalLocal(r['updated_at'] as String?),
-            completedAt: _parseOptionalLocal(r['completed_at'] as String?),
+          return _mapAssignmentRow(
+            r,
+            subtasks: subtasksByAssignment[idInt] ?? const [],
+            reminders: remindersByAssignment[idInt] ?? const [],
           );
         })
         .toList(growable: false);
@@ -164,7 +141,7 @@ class SqliteTaskRepository implements TaskRepository {
 
   @override
   Future<AssignmentItem> addAssignment(AssignmentItem item) async {
-    _validateAssignment(item);
+    validateAssignment(item);
     final db = await appDatabase.database;
     final now = clock.now().toUtc().toIso8601String();
 
@@ -194,15 +171,85 @@ class SqliteTaskRepository implements TaskRepository {
       return id;
     });
 
-    await load();
-    eventBus?.emit(const TasksChanged());
-    return getAssignmentById(EntityId.fromInt(insertedId)) ??
+    final saved =
+        await _fetchSingleAssignment(db, insertedId) ??
         item.copyWith(id: EntityId.fromInt(insertedId));
+    _upsertCacheItem(saved);
+    eventBus?.emit(const TasksChanged());
+    return saved;
+  }
+
+  @override
+  Future<AssignmentItem> restoreAssignment(AssignmentItem item) async {
+    validateAssignment(item);
+    final db = await appDatabase.database;
+    final now = clock.now().toUtc().toIso8601String();
+
+    final resolvedCourseId = await _existingIdOrNull(
+      db,
+      DatabaseSchema.tableCourses,
+      EntityId.parseInt(item.courseId),
+    );
+    final resolvedCategoryId = await _existingIdOrNull(
+      db,
+      DatabaseSchema.tableTaskCategories,
+      item.categoryId,
+    );
+    final resolvedParentId = await _existingIdOrNull(
+      db,
+      DatabaseSchema.tableAssignments,
+      EntityId.parseInt(item.recurrenceParentId),
+    );
+    final preferredId = EntityId.parseInt(item.id);
+
+    final insertedId = await db.transaction<int>((txn) async {
+      var canReuseId = false;
+      if (preferredId != null) {
+        final clash = await txn.query(
+          DatabaseSchema.tableAssignments,
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [preferredId],
+          limit: 1,
+        );
+        canReuseId = clash.isEmpty;
+      }
+
+      final values = <String, Object?>{
+        if (canReuseId) 'id': preferredId,
+        'course_id': resolvedCourseId,
+        'category_id': resolvedCategoryId,
+        'title': item.title.trim(),
+        'description': item.notes.trim(),
+        'due_at': item.dueDate?.toUtc().toIso8601String(),
+        'priority': _priorityToDb(item.priority),
+        'status': item.isCompleted ? 'completed' : 'open',
+        'completed_at': item.isCompleted
+            ? (item.completedAt?.toUtc().toIso8601String() ?? now)
+            : null,
+        'recurrence_rule': item.recurrenceRule?.toJsonString(),
+        'recurrence_parent_id': resolvedParentId,
+        'created_at': item.createdAt?.toUtc().toIso8601String() ?? now,
+        'updated_at': item.updatedAt?.toUtc().toIso8601String() ?? now,
+      };
+
+      final id = await txn.insert(DatabaseSchema.tableAssignments, values);
+      await _replaceSubtasks(txn, id, item.subtasks, now);
+      await _replaceReminders(txn, id, item.reminderOffsets);
+      return id;
+    });
+
+    final restored =
+        await _fetchSingleAssignment(db, insertedId) ??
+        item.copyWith(id: EntityId.fromInt(insertedId));
+    _upsertCacheItem(restored);
+    eventBus?.emit(const TasksChanged());
+    return restored;
   }
 
   @override
   Future<void> updateAssignment(AssignmentItem item) async {
-    _validateAssignment(item);
+    validateAssignment(item);
     final db = await appDatabase.database;
     final now = clock.now().toUtc().toIso8601String();
     final numericId = EntityId.requireInt(
@@ -247,7 +294,10 @@ class SqliteTaskRepository implements TaskRepository {
       await _replaceReminders(txn, numericId, item.reminderOffsets);
     });
 
-    await load();
+    final saved = await _fetchSingleAssignment(db, numericId);
+    if (saved != null) {
+      _upsertCacheItem(saved);
+    }
     eventBus?.emit(const TasksChanged());
   }
 
@@ -255,31 +305,58 @@ class SqliteTaskRepository implements TaskRepository {
   Future<void> toggleCompleted(String id) async {
     final item = getAssignmentById(id);
     if (item == null) return;
-
-    final nextCompleted = !item.isCompleted;
-    final updated = item.copyWith(
-      isCompleted: nextCompleted,
-      completedAt: nextCompleted ? clock.now() : null,
-    );
-    await updateAssignment(updated);
+    await _setCompletionStatus(id, !item.isCompleted);
   }
 
   @override
   Future<void> markCompleted(String id) async {
     final item = getAssignmentById(id);
     if (item == null || item.isCompleted) return;
-
-    final updated = item.copyWith(isCompleted: true, completedAt: clock.now());
-    await updateAssignment(updated);
+    await _setCompletionStatus(id, true);
   }
 
   @override
   Future<void> reopenAssignment(String id) async {
     final item = getAssignmentById(id);
     if (item == null || !item.isCompleted) return;
+    await _setCompletionStatus(id, false);
+  }
 
-    final updated = item.copyWith(isCompleted: false, completedAt: null);
-    await updateAssignment(updated);
+  @override
+  Future<AssignmentItem?> toggleSubtask(
+    String assignmentId,
+    int subtaskId,
+    bool isDone,
+  ) async {
+    final db = await appDatabase.database;
+    final numericId = EntityId.requireInt(
+      assignmentId,
+      code: 'ASSIGNMENT_NOT_FOUND',
+      message: 'Tugas tidak ditemukan.',
+    );
+    final nowIso = clock.now().toUtc().toIso8601String();
+
+    await db.transaction((txn) async {
+      await txn.update(
+        DatabaseSchema.tableAssignmentSubtasks,
+        {'is_done': isDone ? 1 : 0, 'updated_at': nowIso},
+        where: 'id = ? AND assignment_id = ?',
+        whereArgs: [subtaskId, numericId],
+      );
+      await txn.update(
+        DatabaseSchema.tableAssignments,
+        {'updated_at': nowIso},
+        where: 'id = ?',
+        whereArgs: [numericId],
+      );
+    });
+
+    final updated = await _fetchSingleAssignment(db, numericId);
+    if (updated != null) {
+      _upsertCacheItem(updated);
+    }
+    eventBus?.emit(const TasksChanged());
+    return updated;
   }
 
   @override
@@ -296,8 +373,153 @@ class SqliteTaskRepository implements TaskRepository {
       where: 'id = ?',
       whereArgs: [numericId],
     );
-    await load();
+    _removeCacheItem(id);
     eventBus?.emit(const TasksChanged());
+  }
+
+  Future<void> _setCompletionStatus(String id, bool completed) async {
+    final db = await appDatabase.database;
+    final numericId = EntityId.requireInt(
+      id,
+      code: 'ASSIGNMENT_NOT_FOUND',
+      message: 'Tugas tidak ditemukan.',
+    );
+    final now = clock.now();
+    final nowIso = now.toUtc().toIso8601String();
+
+    final affected = await db.update(
+      DatabaseSchema.tableAssignments,
+      {
+        'status': completed ? 'completed' : 'open',
+        'completed_at': completed ? nowIso : null,
+        'updated_at': nowIso,
+      },
+      where: 'id = ?',
+      whereArgs: [numericId],
+    );
+    if (affected == 0) {
+      throw const AppFailure(
+        'Tugas tidak ditemukan.',
+        code: 'ASSIGNMENT_NOT_FOUND',
+      );
+    }
+
+    final idx = _cachedAssignments.indexWhere((e) => e.id == id);
+    if (idx != -1) {
+      _cachedAssignments[idx] = _cachedAssignments[idx].copyWith(
+        isCompleted: completed,
+        completedAt: completed ? now : null,
+        updatedAt: now,
+      );
+    } else {
+      final fetched = await _fetchSingleAssignment(db, numericId);
+      if (fetched != null) _upsertCacheItem(fetched);
+    }
+    eventBus?.emit(const TasksChanged());
+  }
+
+  /// Memuat ulang tepat satu entitas tugas beserta subtugas dan pengingatnya
+  /// untuk pembaruan cache inkremental (K5).
+  Future<AssignmentItem?> _fetchSingleAssignment(
+    DatabaseExecutor db,
+    int numericId,
+  ) async {
+    final rows = await db.rawQuery(
+      '$_selectAssignmentColumns WHERE a.id = ? LIMIT 1',
+      [numericId],
+    );
+    if (rows.isEmpty) return null;
+
+    final subtaskRows = await db.query(
+      DatabaseSchema.tableAssignmentSubtasks,
+      where: 'assignment_id = ?',
+      whereArgs: [numericId],
+      orderBy: 'sort_order ASC, id ASC',
+    );
+    final reminderRows = await db.query(
+      DatabaseSchema.tableAssignmentReminders,
+      where: 'assignment_id = ?',
+      whereArgs: [numericId],
+      orderBy: 'offset_minutes DESC',
+    );
+
+    return _mapAssignmentRow(
+      rows.first,
+      subtasks: subtaskRows
+          .map((sr) => _mapSubtaskRow(sr, numericId))
+          .toList(growable: false),
+      reminders: reminderRows
+          .map((rr) => rr['offset_minutes'] as int)
+          .toList(growable: false),
+    );
+  }
+
+  void _upsertCacheItem(AssignmentItem item) {
+    final idx = _cachedAssignments.indexWhere((e) => e.id == item.id);
+    if (idx != -1) {
+      _cachedAssignments[idx] = item;
+    } else {
+      _cachedAssignments.add(item);
+    }
+  }
+
+  void _removeCacheItem(String id) {
+    _cachedAssignments.removeWhere((e) => e.id == id);
+  }
+
+  AssignmentItem _mapAssignmentRow(
+    Map<String, Object?> r, {
+    required List<AssignmentSubtaskItem> subtasks,
+    required List<int> reminders,
+  }) {
+    final idInt = r['id'] as int;
+    final rawCourseId = r['course_id'] as int?;
+    final rawParentId = r['recurrence_parent_id'] as int?;
+    final priority = switch (r['priority'] as String?) {
+      'high' => AssignmentPriority.high,
+      'medium' => AssignmentPriority.medium,
+      _ => AssignmentPriority.low,
+    };
+
+    return AssignmentItem(
+      id: EntityId.fromInt(idInt),
+      title: r['title'] as String,
+      courseId: rawCourseId != null ? EntityId.fromInt(rawCourseId) : null,
+      courseName: (r['course_name'] as String?) ?? '',
+      courseCode: (r['course_code'] as String?) ?? '',
+      courseColorValue: r['course_color_value'] as int?,
+      categoryId: r['category_id'] as int?,
+      categoryName: r['category_name'] as String?,
+      categoryColorValue: r['category_color_value'] as int?,
+      categoryIconKey: r['category_icon_key'] as String?,
+      dueDate: _parseOptionalLocal(r['due_at'] as String?),
+      priority: priority,
+      isCompleted: (r['status'] as String?) == 'completed',
+      notes: (r['description'] as String?) ?? '',
+      subtasks: List.unmodifiable(subtasks),
+      reminderOffsets: List.unmodifiable(reminders),
+      recurrenceRule: TaskRecurrenceRule.tryParseJson(
+        r['recurrence_rule'] as String?,
+      ),
+      recurrenceParentId: rawParentId != null
+          ? EntityId.fromInt(rawParentId)
+          : null,
+      createdAt: _parseOptionalLocal(r['created_at'] as String?),
+      updatedAt: _parseOptionalLocal(r['updated_at'] as String?),
+      completedAt: _parseOptionalLocal(r['completed_at'] as String?),
+    );
+  }
+
+  AssignmentSubtaskItem _mapSubtaskRow(Map<String, Object?> sr, int aId) {
+    return AssignmentSubtaskItem(
+      id: sr['id'] as int,
+      assignmentId: EntityId.fromInt(aId),
+      title: sr['title'] as String,
+      isDone: (sr['is_done'] as int? ?? 0) == 1,
+      sortOrder: (sr['sort_order'] as int?) ?? 0,
+      createdAt: _parseOptionalLocal(sr['created_at'] as String?),
+      updatedAt: _parseOptionalLocal(sr['updated_at'] as String?),
+    );
   }
 
   /// Memvalidasi [courseId] tanpa fallback diam-diam (perbaikan E4):
@@ -330,6 +552,18 @@ class SqliteTaskRepository implements TaskRepository {
       );
     }
     return parsed;
+  }
+
+  Future<int?> _existingIdOrNull(Database db, String table, int? id) async {
+    if (id == null) return null;
+    final match = await db.query(
+      table,
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return match.isEmpty ? null : id;
   }
 
   Future<void> _replaceSubtasks(
@@ -376,7 +610,7 @@ class SqliteTaskRepository implements TaskRepository {
     }
   }
 
-  static void _validateAssignment(AssignmentItem item) {
+  static void validateAssignment(AssignmentItem item) {
     if (item.title.trim().isEmpty) {
       throw const AppFailure(
         'Judul tugas tidak boleh kosong.',
@@ -404,96 +638,12 @@ class SqliteTaskRepository implements TaskRepository {
     return DateTime.tryParse(raw)?.toLocal();
   }
 
-  static int _compareDueDatesNullableLast(AssignmentItem a, AssignmentItem b) {
+  static int compareDueDatesNullableLast(AssignmentItem a, AssignmentItem b) {
     final da = a.dueDate;
     final db = b.dueDate;
     if (da == null && db == null) return a.id.compareTo(b.id);
     if (da == null) return 1;
     if (db == null) return -1;
     return da.compareTo(db);
-  }
-}
-
-/// Implementasi in-memory untuk pengujian terisolasi.
-class InMemoryTaskRepository implements TaskRepository {
-  InMemoryTaskRepository({this.clock = const SystemClock()});
-
-  final Clock clock;
-  final List<AssignmentItem> _assignments = [];
-  int _nextId = 1;
-
-  @override
-  List<AssignmentItem> getAllAssignments() {
-    final sorted = List<AssignmentItem>.from(_assignments)
-      ..sort(SqliteTaskRepository._compareDueDatesNullableLast);
-    return List.unmodifiable(sorted);
-  }
-
-  @override
-  List<AssignmentItem> getAssignmentsByCourse(String courseId) {
-    return getAllAssignments()
-        .where((i) => i.courseId == courseId)
-        .toList(growable: false);
-  }
-
-  @override
-  AssignmentItem? getAssignmentById(String id) {
-    for (final i in _assignments) {
-      if (i.id == id) return i;
-    }
-    return null;
-  }
-
-  @override
-  Future<void> load() async {}
-
-  @override
-  Future<AssignmentItem> addAssignment(AssignmentItem item) async {
-    SqliteTaskRepository._validateAssignment(item);
-    final assignedId = EntityId.parseInt(item.id) ?? _nextId++;
-    if (assignedId >= _nextId) _nextId = assignedId + 1;
-    final saved = item.copyWith(id: EntityId.fromInt(assignedId));
-    _assignments.add(saved);
-    return saved;
-  }
-
-  @override
-  Future<void> updateAssignment(AssignmentItem item) async {
-    SqliteTaskRepository._validateAssignment(item);
-    final index = _assignments.indexWhere((i) => i.id == item.id);
-    if (index != -1) _assignments[index] = item;
-  }
-
-  @override
-  Future<void> toggleCompleted(String id) async {
-    final item = getAssignmentById(id);
-    if (item == null) return;
-    final nextCompleted = !item.isCompleted;
-    final updated = item.copyWith(
-      isCompleted: nextCompleted,
-      completedAt: nextCompleted ? clock.now() : null,
-    );
-    await updateAssignment(updated);
-  }
-
-  @override
-  Future<void> markCompleted(String id) async {
-    final item = getAssignmentById(id);
-    if (item == null || item.isCompleted) return;
-    final updated = item.copyWith(isCompleted: true, completedAt: clock.now());
-    await updateAssignment(updated);
-  }
-
-  @override
-  Future<void> reopenAssignment(String id) async {
-    final item = getAssignmentById(id);
-    if (item == null || !item.isCompleted) return;
-    final updated = item.copyWith(isCompleted: false, completedAt: null);
-    await updateAssignment(updated);
-  }
-
-  @override
-  Future<void> deleteAssignment(String id) async {
-    _assignments.removeWhere((i) => i.id == id);
   }
 }

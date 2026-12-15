@@ -19,6 +19,9 @@ import '../../features/profile/presentation/views/profile_view.dart';
 import '../../features/schedule/presentation/views/schedule_view.dart';
 import '../../features/settings/presentation/views/appearance_settings_view.dart';
 import '../../features/settings/presentation/views/settings_view.dart';
+import '../../features/settings/presentation/views/task_settings_view.dart';
+import '../../features/tasks/data/models/task_filter_state.dart';
+import '../../features/tasks/presentation/views/task_categories_view.dart';
 import '../../features/tasks/presentation/views/task_detail_view.dart';
 import '../../features/tasks/presentation/views/task_form_view.dart';
 import '../../features/tasks/presentation/views/tasks_view.dart';
@@ -39,6 +42,8 @@ abstract final class AppRoutes {
   // Pengaturan
   static const String settings = 'settings';
   static const String appearanceSettings = 'appearance-settings';
+  static const String taskSettings = 'task-settings';
+  static const String taskCategories = 'task-categories';
 
   // Rute sekunder Mata Kuliah & Semester
   static const String courses = 'courses';
@@ -177,6 +182,24 @@ abstract final class AppRouter {
             child: const AppearanceSettingsView(),
           ),
         ),
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: '/pengaturan/tugas',
+          name: AppRoutes.taskSettings,
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const TaskSettingsView(),
+          ),
+        ),
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: '/pengaturan/tugas/kategori',
+          name: AppRoutes.taskCategories,
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const TaskCategoriesView(),
+          ),
+        ),
 
         // Rute sekunder ditampilkan di atas shell (tanpa bottom navigation bar)
         GoRoute(
@@ -253,8 +276,15 @@ abstract final class AppRouter {
           parentNavigatorKey: rootNavigatorKey,
           path: '/tugas/tambah',
           name: AppRoutes.addTask,
-          pageBuilder: (context, state) =>
-              buildVerticalSlidePage(state: state, child: const TaskFormView()),
+          pageBuilder: (context, state) {
+            final draft = state.extra is TaskFormDraft
+                ? state.extra as TaskFormDraft
+                : null;
+            return buildVerticalSlidePage(
+              state: state,
+              child: TaskFormView(initialDraft: draft),
+            );
+          },
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,

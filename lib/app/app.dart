@@ -285,6 +285,8 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     );
     _tasksViewModel = TasksViewModel(
       repository: _taskRepository,
+      categoryRepository: _taskCategoryRepository,
+      settingsRepository: _settingsRepository,
       eventBus: _eventBus,
       clock: _clock,
     );

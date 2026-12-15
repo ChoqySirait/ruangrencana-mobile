@@ -7,7 +7,11 @@ sealed class AppEvent {
 
 /// Dipancarkan setelah tugas, subtugas, pengingat, atau kategori tugas berubah.
 final class TasksChanged extends AppEvent {
-  const TasksChanged();
+  const TasksChanged({this.categoriesChanged = false});
+
+  /// Bernilai `true` bila perubahan berasal dari mutasi kategori tugas
+  /// (nama, warna, ikon, urutan, atau penghapusan kategori).
+  final bool categoriesChanged;
 }
 
 /// Dipancarkan setelah mata kuliah, komponen penilaian, atau skor berubah.

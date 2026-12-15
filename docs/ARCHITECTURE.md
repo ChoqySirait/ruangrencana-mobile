@@ -58,6 +58,8 @@ lib/app/router/app_router.dart
    └─ Rute sekunder (rootNavigatorKey, CustomTransitionPage shared axis horizontal / vertical slide-up)
         ├─ /pengaturan                -> SettingsView
         ├─ /pengaturan/tampilan       -> AppearanceSettingsView
+        ├─ /pengaturan/tugas          -> TaskSettingsView
+        ├─ /pengaturan/tugas/kategori -> TaskCategoriesView
         ├─ /kalender                  -> CalendarView
         ├─ /mata-kuliah               -> CoursesView
         ├─ /mata-kuliah/tambah        -> CourseFormView
@@ -117,8 +119,8 @@ Setiap ViewModel berlangganan hanya pada tipe event yang relevan dan membatalkan
 | **Event Bus & Settings** | `lib/core/events/`, `lib/core/settings/` | `AppEventBus` (sinkronisasi lintas fitur), `AppSettings` & `SettingsRepository` (preferensi bertipe di atas `app_preferences`). |
 | **Error & Logging** | `lib/core/errors/` | `AppFailure` (error domain berkode), `ErrorMapper` (pemetaan error ke pesan Bahasa Indonesia ramah), `AppLogger` (`debugPrint` terstruktur). |
 | **Database Layer** | `lib/core/database/` | `AppDatabase` (koneksi & transaksi), `DatabaseSchema` (Skema V2), `DatabaseSchemaV1` (DDL V1 beku), `DatabaseMigrations` & `MigrationV1ToV2`, `BaseDataSeeder` (data wajib non-pribadi), `DemoDataSeeder` (data contoh fiktif, hanya dipanggil eksplisit). |
-| **Core & Domain Utils** | `lib/core/utils/` | `AcademicCalculator` (fungsi murni IPS/IPK), `Clock` (injeksi waktu), `EntityId` (konversi ID tunggal), `DateFormatter` (`intl` `id_ID` + dukungan 12/24 jam), `buildSafeDatePickerRange`. |
-| **Repository** | `features/<fitur>/data/repositories/` | Kontrak abstrak + implementasi SQLite & in-memory. Pada domain akademik dan mata kuliah, repositori telah dipecah per tanggung jawab: `TermRepository`, `GradingScaleRepository`, `AcademicOverviewService`, `AssessmentComponentRepository`, `TaskCategoryRepository`, `AcademicEventRepository`, dan `OnboardingRepository` (commit atomik onboarding, pemuatan data contoh v2, serta reset bersih kembali ke onboarding). `AcademicRepository` dipertahankan sementara sebagai *facade* tipis untuk kompatibilitas selama masa transisi fase. |
+| **Core & Domain Utils** | `lib/core/utils/`, `features/tasks/data/services/` | `AcademicCalculator` (fungsi murni IPS/IPK), `TaskRecurrenceCalculator` (fungsi murni jadwal pengulangan tugas), `TaskListOrganizer` (fungsi murni filter/urut/pengelompokan tugas), `Clock` (injeksi waktu), `EntityId` (konversi ID tunggal), `DateFormatter` (`intl` `id_ID` + dukungan 12/24 jam), `buildSafeDatePickerRange`. |
+| **Repository** | `features/<fitur>/data/repositories/` | Kontrak abstrak + implementasi SQLite & in-memory. `SqliteTaskRepository` memakai pembaruan cache inkremental (tanpa reload seluruh tabel pada tiap mutasi — K5) serta mendukung pemulihan tugas utuh (`restoreAssignment`) dan centang subtugas langsung (`toggleSubtask`). Pada domain akademik dan mata kuliah, repositori telah dipecah per tanggung jawab: `TermRepository`, `GradingScaleRepository`, `AcademicOverviewService`, `AssessmentComponentRepository`, `TaskCategoryRepository`, `AcademicEventRepository`, dan `OnboardingRepository` (commit atomik onboarding, pemuatan data contoh v2, serta reset bersih kembali ke onboarding). `AcademicRepository` dipertahankan sementara sebagai *facade* tipis untuk kompatibilitas selama masa transisi fase. |
 | **Model** | `features/<fitur>/data/models/` | Entitas domain immutable dengan `copyWith` berbasis sentinel agar field nullable dapat disetel ke `null` secara eksplisit. |
 | **ViewModel** | `features/<fitur>/presentation/view_models/` | State UI berbasis `ChangeNotifier`, berlangganan `AppEventBus`, memakai `Clock` dan `ErrorMapper`. |
 | **View & Widgets** | `features/<fitur>/presentation/views/` & `widgets/` | Merender state dan meneruskan aksi pengguna; tidak memuat SQL, rumus akademik, atau pesan exception mentah. |

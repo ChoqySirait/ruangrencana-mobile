@@ -66,6 +66,7 @@ class AssignmentItem {
     this.categoryId,
     this.categoryName,
     this.categoryColorValue,
+    this.categoryIconKey,
     this.dueDate,
     required this.priority,
     this.isCompleted = false,
@@ -91,6 +92,7 @@ class AssignmentItem {
   final int? categoryId;
   final String? categoryName;
   final int? categoryColorValue;
+  final String? categoryIconKey;
 
   /// Tenggat tugas; `null` berarti tugas tanpa tenggat (tidak pernah terlambat).
   final DateTime? dueDate;
@@ -202,6 +204,7 @@ class AssignmentItem {
     Object? categoryId = _sentinel,
     Object? categoryName = _sentinel,
     Object? categoryColorValue = _sentinel,
+    Object? categoryIconKey = _sentinel,
     Object? dueDate = _sentinel,
     AssignmentPriority? priority,
     bool? isCompleted,
@@ -234,6 +237,9 @@ class AssignmentItem {
       categoryColorValue: identical(categoryColorValue, _sentinel)
           ? this.categoryColorValue
           : categoryColorValue as int?,
+      categoryIconKey: identical(categoryIconKey, _sentinel)
+          ? this.categoryIconKey
+          : categoryIconKey as String?,
       dueDate: identical(dueDate, _sentinel)
           ? this.dueDate
           : dueDate as DateTime?,

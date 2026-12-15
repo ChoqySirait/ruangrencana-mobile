@@ -7,6 +7,7 @@ import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/platform/dynamic_color_service.dart';
 import '../../../../core/settings/app_settings.dart';
 import '../../../../core/settings/settings_repository.dart';
+import '../../../tasks/data/models/assignment_item.dart';
 
 /// ViewModel untuk Pengaturan aplikasi, termasuk seksi Tampilan (tema, aksen,
 /// Material You, skala teks, dan kurangi animasi).
@@ -48,6 +49,11 @@ class SettingsViewModel extends ChangeNotifier {
     return '$themeModeLabel • $colorLabel';
   }
 
+  /// Ringkasan pengaturan tugas aktif untuk halaman utama Pengaturan.
+  String get taskSettingsSummary {
+    return '${_settings.defaultTaskGrouping.label} • ${_settings.urgentThresholdHours} jam';
+  }
+
   Future<bool> setThemeMode(ThemeMode mode) {
     return _mutate((current) => current.copyWith(themeMode: mode));
   }
@@ -69,6 +75,37 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<bool> setReduceMotion(bool enabled) {
     return _mutate((current) => current.copyWith(reduceMotion: enabled));
+  }
+
+  // --- Pengaturan Tugas ---
+
+  Future<bool> setDefaultTaskSort(AssignmentSort sort) {
+    return _mutate((current) => current.copyWith(defaultTaskSort: sort));
+  }
+
+  Future<bool> setDefaultTaskGrouping(TaskGroupingMode mode) {
+    return _mutate((current) => current.copyWith(defaultTaskGrouping: mode));
+  }
+
+  Future<bool> setUrgentThresholdHours(int hours) {
+    final safeHours = hours.clamp(1, 336);
+    return _mutate(
+      (current) => current.copyWith(urgentThresholdHours: safeHours),
+    );
+  }
+
+  Future<bool> setHideCompletedAfterDays(int? days) {
+    return _mutate((current) => current.copyWith(hideCompletedAfterDays: days));
+  }
+
+  Future<bool> setDefaultReminderOffsets(List<int> offsets) {
+    final normalized = offsets.where((m) => m >= 0).toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
+    return _mutate(
+      (current) => current.copyWith(
+        defaultReminderOffsets: List.unmodifiable(normalized),
+      ),
+    );
   }
 
   Future<bool> _mutate(AppSettings Function(AppSettings current) update) async {

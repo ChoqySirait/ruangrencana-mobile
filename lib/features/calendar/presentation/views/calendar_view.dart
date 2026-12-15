@@ -18,8 +18,10 @@ import '../../../../core/widgets/motion/app_haptics.dart';
 import '../../../../core/widgets/motion/fade_through_switcher.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../schedule/data/repositories/schedule_repository.dart';
+import '../../../settings/presentation/view_models/settings_view_model.dart';
 import '../../../tasks/data/models/assignment_item.dart';
 import '../../../tasks/data/repositories/task_repository.dart';
+import '../../../tasks/presentation/widgets/task_category_visuals.dart';
 import '../view_models/calendar_view_model.dart';
 
 /// Halaman Kalender Akademik yang mengintegrasikan jadwal perkuliahan
@@ -493,7 +495,14 @@ class _CalendarViewContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           ...assignments.map((assignment) {
             final now = vm.clock.now();
+            final use24Hour = context.select<SettingsViewModel, bool>(
+              (s) => s.settings.use24HourFormat,
+            );
             final status = assignment.statusAt(now);
+            final accent = TaskCategoryVisuals.resolveAssignmentAccent(
+              context,
+              assignment,
+            );
             final statusTone = switch (status) {
               AssignmentStatus.upcoming => StatusTone.primary,
               AssignmentStatus.overdue => StatusTone.danger,
@@ -515,16 +524,20 @@ class _CalendarViewContent extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: assignment.isCompleted
                           ? semantic.successContainer
-                          : semantic.warningContainer,
+                          : accent.container,
                       borderRadius: AppRadius.circularXs,
                     ),
                     child: Icon(
                       assignment.isCompleted
                           ? Icons.check_circle_outline_rounded
+                          : assignment.isPersonal
+                          ? TaskCategoryVisuals.iconFor(
+                              assignment.categoryIconKey,
+                            )
                           : Icons.assignment_outlined,
                       color: assignment.isCompleted
                           ? semantic.onSuccessContainer
-                          : semantic.onWarningContainer,
+                          : accent.onContainer,
                       size: 20,
                     ),
                   ),
@@ -538,7 +551,7 @@ class _CalendarViewContent extends StatelessWidget {
                   ),
                   subtitle: Text(
                     assignment.dueDate != null
-                        ? '${assignment.displayContext} • ${DateFormatter.timeOnly(assignment.dueDate!)}'
+                        ? '${assignment.displayContext} • ${DateFormatter.timeOnly(assignment.dueDate!, use24Hour: use24Hour)}'
                         : assignment.displayContext,
                     style: AppTypography.tabular(textTheme.bodySmall),
                   ),

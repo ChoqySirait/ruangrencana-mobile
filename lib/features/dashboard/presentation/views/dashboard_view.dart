@@ -9,6 +9,7 @@ import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/metric_tile.dart';
 import '../../../../core/widgets/motion/fade_slide_in.dart';
@@ -281,8 +282,42 @@ class DashboardView extends StatelessWidget {
                     child: AssignmentCard(
                       item: entry.$2,
                       referenceTime: dashboardVm.clock.now(),
-                      onToggleComplete: () =>
-                          tasksVm.toggleCompleted(entry.$2.id),
+                      urgentThresholdHours: tasksVm.urgentThresholdHours,
+                      use24HourFormat: tasksVm.use24HourFormat,
+                      onToggleComplete: () async {
+                        final task = entry.$2;
+                        final res = await tasksVm.toggleCompleted(task.id);
+                        if (!context.mounted) return;
+                        if (!res.succeeded) {
+                          AppSnackbar.show(
+                            context,
+                            res.errorMessage ??
+                                'Gagal memperbarui status tugas.',
+                            isError: true,
+                          );
+                        } else {
+                          final nextTask = res.generatedNextTask;
+                          final message = res.isNowCompleted
+                              ? (nextTask != null && nextTask.dueDate != null
+                                    ? 'Tugas selesai. Jadwal berikutnya dibuat untuk ${DateFormatter.shortDate(nextTask.dueDate!)}.'
+                                    : 'Tugas "${task.title}" ditandai selesai.')
+                              : 'Tugas "${task.title}" dibuka kembali.';
+                          AppSnackbar.show(
+                            context,
+                            message,
+                            onUndo: () {
+                              if (res.isNowCompleted) {
+                                tasksVm.undoCompletion(
+                                  task.id,
+                                  generatedNextTaskId: nextTask?.id,
+                                );
+                              } else {
+                                tasksVm.markCompleted(task.id);
+                              }
+                            },
+                          );
+                        }
+                      },
                       onTap: () => context.pushNamed(
                         AppRoutes.taskDetail,
                         pathParameters: {'taskId': entry.$2.id},
