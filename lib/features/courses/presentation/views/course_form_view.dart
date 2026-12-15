@@ -1,9 +1,10 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:ruangrencana/app/theme/app_colors.dart';
+import 'package:ruangrencana/app/theme/app_radius.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
-import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
+import 'package:ruangrencana/core/widgets/app_snackbar.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/courses/data/repositories/course_repository.dart';
 import 'package:ruangrencana/features/courses/presentation/view_models/course_form_view_model.dart';
@@ -88,16 +89,11 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
 
     final success = await vm.save();
     if (mounted && success) {
+      final message = vm.isEditing
+          ? 'Mata kuliah berhasil diperbarui.'
+          : 'Mata kuliah baru berhasil ditambahkan.';
+      AppSnackbar.show(context, message);
       context.pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            vm.isEditing
-                ? 'Mata kuliah berhasil diperbarui.'
-                : 'Mata kuliah baru berhasil ditambahkan.',
-          ),
-        ),
-      );
     }
   }
 
@@ -105,6 +101,8 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
   Widget build(BuildContext context) {
     final vm = context.watch<CourseFormViewModel>();
     final semesters = vm.availableSemesters;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -123,19 +121,21 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 margin: const EdgeInsets.only(bottom: AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: AppColors.errorSoft,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.border),
+                  color: semantic.dangerContainer,
+                  borderRadius: AppRadius.circularSm,
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline, color: AppColors.error),
+                    Icon(
+                      Icons.error_outline_rounded,
+                      color: semantic.onDangerContainer,
+                    ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         vm.errorMessage!,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.error,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: semantic.onDangerContainer,
                         ),
                       ),
                     ),
@@ -166,6 +166,7 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
 
             TextFormField(
               controller: _codeController,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Kode Mata Kuliah',
                 hintText: 'Contoh: IF2401',
@@ -182,6 +183,7 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
 
             TextFormField(
               controller: _nameController,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nama Mata Kuliah',
                 hintText: 'Contoh: Pemrograman Mobile',
@@ -199,6 +201,7 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
             TextFormField(
               controller: _creditsController,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Jumlah SKS',
                 hintText: 'Contoh: 3',
@@ -219,6 +222,7 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
 
             TextFormField(
               controller: _lecturerController,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: 'Dosen Pengampu',
                 hintText: 'Contoh: Dr. Budi Santoso, M.Kom.',
@@ -239,6 +243,7 @@ class _CourseFormBodyState extends State<_CourseFormBody> {
                       vm.isEditing ? 'Simpan Perubahan' : 'Tambah Mata Kuliah',
                     ),
             ),
+            const SizedBox(height: AppSpacing.lg),
           ],
         ),
       ),

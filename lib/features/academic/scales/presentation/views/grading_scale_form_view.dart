@@ -1,10 +1,14 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:ruangrencana/app/theme/app_colors.dart';
+import 'package:ruangrencana/app/theme/app_radius.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
 import 'package:ruangrencana/core/utils/academic_calculator.dart';
+import 'package:ruangrencana/core/widgets/app_bottom_sheet.dart';
+import 'package:ruangrencana/core/widgets/app_card.dart';
+import 'package:ruangrencana/core/widgets/app_snackbar.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/scales/presentation/view_models/grading_scale_form_view_model.dart';
 
@@ -66,39 +70,47 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
     if (!_formKey.currentState!.validate()) return;
 
     if (!vm.isValid) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(vm.validationResult.errors.first),
-          backgroundColor: AppColors.error,
-        ),
+      AppSnackbar.show(
+        context,
+        vm.validationResult.errors.first,
+        isError: true,
       );
       return;
     }
 
     if (vm.isEditing && vm.affectedTerms.isNotEmpty) {
-      final choice = await showDialog<String>(
+      final choice = await showAppBottomSheet<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Perlindungan Riwayat Akademik'),
-          content: Text(
-            'Skala ini saat ini digunakan oleh ${vm.affectedTerms.length} semester (${vm.affectedTerms.map((t) => t.semesterName).join(', ')}).\n\n'
-            'Mengubah aturan nilai secara langsung dapat mengubah huruf mutu dan IPS semester lampau. Apakah Anda ingin memperbarui skala asli atau menyimpannya sebagai skala baru?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 'cancel'),
-              child: const Text('Batal'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(ctx, 'overwrite'),
-              child: const Text('Perbarui Langsung'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'duplicate'),
-              child: const Text('Simpan Sebagai Skala Baru'),
-            ),
-          ],
-        ),
+        title: 'Perlindungan Riwayat Akademik',
+        builder: (sheetCtx) {
+          final textTheme = sheetCtx.textTheme;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Skala ini saat ini digunakan oleh ${vm.affectedTerms.length} semester (${vm.affectedTerms.map((t) => t.semesterName).join(', ')}).\n\n'
+                'Mengubah aturan nilai secara langsung dapat mengubah huruf mutu dan IPS semester lampau. Pilih cara penyimpanan:',
+                style: textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                onPressed: () => Navigator.pop(sheetCtx, 'duplicate'),
+                child: const Text('Simpan Sebagai Skala Baru'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(sheetCtx, 'overwrite'),
+                child: const Text('Perbarui Langsung'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: () => Navigator.pop(sheetCtx, 'cancel'),
+                child: const Text('Batal'),
+              ),
+            ],
+          );
+        },
       );
 
       if (choice == null || choice == 'cancel') return;
@@ -106,34 +118,31 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
       final saveAsNew = choice == 'duplicate';
       final resId = await vm.save(saveAsNewDuplicate: saveAsNew);
       if (mounted && resId != null) {
-        context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              saveAsNew
-                  ? 'Disimpan sebagai skala baru untuk menjaga riwayat.'
-                  : 'Skala nilai berhasil diperbarui.',
-            ),
-          ),
+        AppSnackbar.show(
+          context,
+          saveAsNew
+              ? 'Disimpan sebagai skala baru untuk menjaga riwayat.'
+              : 'Skala nilai berhasil diperbarui.',
         );
+        context.pop();
       }
       return;
     }
 
     final resId = await vm.save();
     if (mounted && resId != null) {
+      AppSnackbar.show(context, 'Skala nilai berhasil disimpan.');
       context.pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Skala nilai berhasil disimpan.')),
-      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<GradingScaleFormViewModel>();
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
-    // Update text controller if preset applied
     if (_nameController.text != vm.name && vm.name.isNotEmpty) {
       _nameController.text = vm.name;
     }
@@ -143,7 +152,7 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
         title: Text(vm.isEditing ? 'Edit Skala Nilai' : 'Tambah Skala Nilai'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.check),
+            icon: const Icon(Icons.check_rounded),
             tooltip: 'Simpan',
             onPressed: vm.isLoading ? null : () => _handleSave(vm),
           ),
@@ -158,12 +167,12 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
           child: FilledButton.icon(
             onPressed: vm.isLoading ? null : () => _handleSave(vm),
             icon: vm.isLoading
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: colorScheme.onPrimary,
                     ),
                   )
                 : const Icon(Icons.save_outlined),
@@ -184,14 +193,13 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 margin: const EdgeInsets.only(bottom: AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: AppColors.errorSoft,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.border),
+                  color: semantic.dangerContainer,
+                  borderRadius: AppRadius.circularSm,
                 ),
                 child: Text(
                   vm.errorMessage!,
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.error,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: semantic.onDangerContainer,
                   ),
                 ),
               ),
@@ -200,6 +208,7 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
             // Input Nama Skala
             TextFormField(
               controller: _nameController,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nama Skala Penilaian',
                 hintText: 'Contoh: Standar Kampus 4.00 (A-E)',
@@ -218,10 +227,13 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
             // Switch Skala Bawaan
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Jadikan Skala Bawaan (Default)'),
-              subtitle: const Text(
+              title: Text(
+                'Jadikan Skala Bawaan (Default)',
+                style: textTheme.titleSmall,
+              ),
+              subtitle: Text(
                 'Akan otomatis digunakan pada semester baru kecuali diubah.',
-                style: AppTextStyles.bodySmall,
+                style: textTheme.bodySmall,
               ),
               value: vm.isDefault,
               onChanged: vm.setIsDefault,
@@ -229,7 +241,7 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
             const Divider(height: AppSpacing.lg),
 
             // Pilihan Cepat Preset Skala
-            const Text('Gunakan Preset Cepat', style: AppTextStyles.labelLarge),
+            Text('Gunakan Preset Cepat', style: textTheme.labelLarge),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.xs,
@@ -264,23 +276,24 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 margin: const EdgeInsets.only(bottom: AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.secondaryTeal),
+                  color: semantic.infoContainer,
+                  borderRadius: AppRadius.circularSm,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.shield_outlined,
-                      color: AppColors.secondaryTeal,
+                      color: semantic.onInfoContainer,
                       size: 20,
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         'Skala ini sedang digunakan oleh ${vm.affectedTerms.length} semester (${vm.affectedTerms.map((t) => t.semesterName).join(', ')}). Saat menyimpan, Anda dapat memilih untuk memperbarui langsung atau membuat salinan baru untuk menjaga riwayat masa lalu.',
-                        style: AppTextStyles.bodySmall,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: semantic.onInfoContainer,
+                        ),
                       ),
                     ),
                   ],
@@ -292,13 +305,15 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Konfigurasi Rentang Skor',
-                  style: AppTextStyles.titleSmall,
+                Expanded(
+                  child: Text(
+                    'Konfigurasi Rentang Skor',
+                    style: textTheme.titleSmall,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: vm.addRange,
-                  icon: const Icon(Icons.add, size: 18),
+                  icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Tambah Baris'),
                 ),
               ],
@@ -306,19 +321,22 @@ class _GradingScaleFormBodyState extends State<_GradingScaleFormBody> {
             const SizedBox(height: AppSpacing.xs),
 
             for (var i = 0; i < vm.ranges.length; i++)
-              _RangeRowCard(
-                index: i,
-                range: vm.ranges[i],
-                onUpdate: (letter, gp, min, max) {
-                  vm.updateRange(
-                    i,
-                    letter: letter,
-                    gradePoint: gp,
-                    minScore: min,
-                    maxScore: max,
-                  );
-                },
-                onDelete: () => vm.removeRange(i),
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: _RangeRowCard(
+                  index: i,
+                  range: vm.ranges[i],
+                  onUpdate: (letter, gp, min, max) {
+                    vm.updateRange(
+                      i,
+                      letter: letter,
+                      gradePoint: gp,
+                      minScore: min,
+                      maxScore: max,
+                    );
+                  },
+                  onDelete: () => vm.removeRange(i),
+                ),
               ),
 
             const SizedBox(height: 80),
@@ -336,40 +354,40 @@ class _ValidationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     if (result.isValid) {
       return Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.secondaryTeal.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          border: Border.all(
-            color: AppColors.secondaryTeal.withValues(alpha: 0.4),
-          ),
+          color: semantic.successContainer,
+          borderRadius: AppRadius.circularSm,
         ),
-        child: const Row(
+        child: Row(
           children: [
             Icon(
-              Icons.check_circle_outline,
-              color: AppColors.secondaryTeal,
+              Icons.check_circle_outline_rounded,
+              color: semantic.onSuccessContainer,
               size: 22,
             ),
-            SizedBox(width: AppSpacing.sm),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Konfigurasi Valid (0.0 - 100.0)',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.secondaryTeal,
-                      fontSize: 13,
+                    style: textTheme.labelLarge?.copyWith(
+                      color: semantic.onSuccessContainer,
                     ),
                   ),
-                  SizedBox(height: AppSpacing.xxs),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     'Seluruh skor tercakup penuh tanpa celah atau tumpang tindih.',
-                    style: TextStyle(fontSize: 12),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: semantic.onSuccessContainer,
+                    ),
                   ),
                 ],
               ),
@@ -382,23 +400,26 @@ class _ValidationBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.errorSoft,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+        color: semantic.dangerContainer,
+        borderRadius: AppRadius.circularSm,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.error_outline, color: AppColors.error, size: 22),
+              Icon(
+                Icons.error_outline_rounded,
+                color: semantic.onDangerContainer,
+                size: 22,
+              ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                'Konfigurasi Belum Valid (${result.errors.length} Masalah)',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.error,
-                  fontSize: 13,
+              Expanded(
+                child: Text(
+                  'Konfigurasi Belum Valid (${result.errors.length} Masalah)',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: semantic.onDangerContainer,
+                  ),
                 ),
               ),
             ],
@@ -409,7 +430,9 @@ class _ValidationBanner extends StatelessWidget {
               padding: const EdgeInsets.only(left: 30, bottom: 4),
               child: Text(
                 '• $err',
-                style: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
+                style: textTheme.bodySmall?.copyWith(
+                  color: semantic.onDangerContainer,
+                ),
               ),
             ),
         ],
@@ -504,107 +527,108 @@ class _RangeRowCardState extends State<_RangeRowCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Row(
-          children: [
-            // Huruf Mutu
-            SizedBox(
-              width: 58,
-              child: TextFormField(
-                controller: _letterCtrl,
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  labelText: 'Huruf',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 8,
-                  ),
-                ),
-                onChanged: (_) => _notifyChange(),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
+    final semantic = context.semanticColors;
+    final tabularStyle = AppTypography.tabular(context.textTheme.bodyMedium);
+    final isLargeText = MediaQuery.textScalerOf(context).scale(1.0) >= 1.25;
 
-            // Bobot Mutu (Grade Point)
-            SizedBox(
-              width: 64,
-              child: TextFormField(
-                controller: _pointCtrl,
-                textAlign: TextAlign.center,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Bobot',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 8,
-                  ),
-                ),
-                onChanged: (_) => _notifyChange(),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-
-            // Skor Minimum
-            Expanded(
-              child: TextFormField(
-                controller: _minCtrl,
-                textAlign: TextAlign.center,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Min Skor',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 8,
-                  ),
-                ),
-                onChanged: (_) => _notifyChange(),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: Text('-'),
-            ),
-
-            // Skor Maksimum
-            Expanded(
-              child: TextFormField(
-                controller: _maxCtrl,
-                textAlign: TextAlign.center,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Max Skor',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 8,
-                  ),
-                ),
-                onChanged: (_) => _notifyChange(),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xxs),
-
-            // Tombol Hapus Baris
-            IconButton(
-              icon: const Icon(
-                Icons.remove_circle_outline,
-                color: AppColors.error,
-                size: 20,
-              ),
-              tooltip: 'Hapus Baris',
-              onPressed: widget.onDelete,
-            ),
-          ],
-        ),
+    final letterField = TextFormField(
+      controller: _letterCtrl,
+      textAlign: TextAlign.center,
+      decoration: const InputDecoration(
+        labelText: 'Huruf',
+        contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       ),
+      onChanged: (_) => _notifyChange(),
+    );
+
+    final pointField = TextFormField(
+      controller: _pointCtrl,
+      textAlign: TextAlign.center,
+      style: tabularStyle,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(
+        labelText: 'Bobot',
+        contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      ),
+      onChanged: (_) => _notifyChange(),
+    );
+
+    final minField = TextFormField(
+      controller: _minCtrl,
+      textAlign: TextAlign.center,
+      style: tabularStyle,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(
+        labelText: 'Min Skor',
+        contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      ),
+      onChanged: (_) => _notifyChange(),
+    );
+
+    final maxField = TextFormField(
+      controller: _maxCtrl,
+      textAlign: TextAlign.center,
+      style: tabularStyle,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(
+        labelText: 'Max Skor',
+        contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      ),
+      onChanged: (_) => _notifyChange(),
+    );
+
+    final deleteButton = IconButton(
+      icon: Icon(
+        Icons.remove_circle_outline_rounded,
+        color: semantic.danger,
+        size: 20,
+      ),
+      tooltip: 'Hapus Baris',
+      onPressed: widget.onDelete,
+    );
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: isLargeText
+          ? Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: letterField),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(child: pointField),
+                    deleteButton,
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    Expanded(child: minField),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('-'),
+                    ),
+                    Expanded(child: maxField),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                SizedBox(width: 56, child: letterField),
+                const SizedBox(width: AppSpacing.xs),
+                SizedBox(width: 62, child: pointField),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(child: minField),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Text('-'),
+                ),
+                Expanded(child: maxField),
+                const SizedBox(width: AppSpacing.xxs),
+                deleteButton,
+              ],
+            ),
     );
   }
 }

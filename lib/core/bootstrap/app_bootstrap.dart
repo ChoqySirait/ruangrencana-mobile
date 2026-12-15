@@ -17,6 +17,7 @@ import '../database/base_data_seeder.dart';
 import '../errors/error_mapper.dart';
 import '../events/app_event_bus.dart';
 import '../lifecycle/day_ticker.dart';
+import '../platform/dynamic_color_service.dart';
 import '../settings/settings_repository.dart';
 import '../utils/clock.dart';
 import '../utils/date_formatter.dart';
@@ -28,6 +29,7 @@ class AppBootstrapResult {
     required this.clock,
     required this.eventBus,
     required this.dayTicker,
+    required this.dynamicColorService,
     required this.settingsRepository,
     required this.assessmentComponentRepository,
     required this.courseRepository,
@@ -47,6 +49,7 @@ class AppBootstrapResult {
   final Clock clock;
   final AppEventBus eventBus;
   final DayTicker dayTicker;
+  final DynamicColorService dynamicColorService;
   final SettingsRepository settingsRepository;
   final AssessmentComponentRepository assessmentComponentRepository;
   final CourseRepository courseRepository;
@@ -74,10 +77,14 @@ abstract final class AppBootstrap {
   static Future<AppBootstrapResult> initialize({
     AppDatabase? appDatabase,
     Clock clock = const SystemClock(),
+    DynamicColorService? dynamicColorService,
   }) async {
     AppLogger.info('AppBootstrap', 'Memulai inisialisasi RuangRencana...');
 
     await initializeDateFormatting(DateFormatter.locale);
+
+    final dynamicColor = dynamicColorService ?? PlatformDynamicColorService();
+    await dynamicColor.load();
 
     final dbManager = appDatabase ?? AppDatabase.instance;
     final db = await dbManager.open();
@@ -183,6 +190,7 @@ abstract final class AppBootstrap {
       clock: clock,
       eventBus: eventBus,
       dayTicker: dayTicker,
+      dynamicColorService: dynamicColor,
       settingsRepository: settingsRepo,
       assessmentComponentRepository: assessmentComponentRepo,
       courseRepository: courseRepo,

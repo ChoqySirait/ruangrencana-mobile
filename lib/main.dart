@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
@@ -9,6 +11,29 @@ import 'core/bootstrap/app_bootstrap.dart';
 import 'core/constants/app_constants.dart';
 import 'core/errors/error_mapper.dart';
 
+bool _fontLicensesRegistered = false;
+
+/// Mendaftarkan lisensi SIL OFL 1.1 untuk font bundel lokal Plus Jakarta Sans
+/// agar tampil pada halaman Lisensi Sumber Terbuka (`showLicensePage`).
+void _registerFontLicenses() {
+  if (_fontLicensesRegistered) return;
+  _fontLicensesRegistered = true;
+  LicenseRegistry.addLicense(() async* {
+    try {
+      final licenseText = await rootBundle.loadString('assets/fonts/OFL.txt');
+      yield LicenseEntryWithLineBreaks(const [
+        'Plus Jakarta Sans',
+      ], licenseText);
+    } catch (e) {
+      AppLogger.warn(
+        'main',
+        'Gagal memuat berkas lisensi font Plus Jakarta Sans',
+        e,
+      );
+    }
+  });
+}
+
 /// Titik masuk utama (entry point) aplikasi RuangRencana.
 ///
 /// Seluruh urutan pembukaan DB, migrasi, lokalisasi, settings, dan pemuatan
@@ -16,6 +41,8 @@ import 'core/errors/error_mapper.dart';
 /// menampilkan layar pemulihan ramah dengan tombol "Coba lagi".
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _registerFontLicenses();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const _BootstrapShell());
 }
 
@@ -74,6 +101,8 @@ class _BootstrapShellState extends State<_BootstrapShell> {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('id', 'ID')],
       locale: const Locale('id', 'ID'),

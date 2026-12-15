@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -9,7 +10,7 @@ import '../core/constants/app_constants.dart';
 import '../core/database/app_database.dart';
 import '../core/events/app_event_bus.dart';
 import '../core/lifecycle/day_ticker.dart';
-import '../core/settings/app_settings.dart';
+import '../core/platform/dynamic_color_service.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/utils/clock.dart';
 import '../features/academic/grades/data/repositories/academic_repository.dart';
@@ -27,15 +28,19 @@ import '../features/profile/data/repositories/profile_repository.dart';
 import '../features/profile/presentation/view_models/profile_view_model.dart';
 import '../features/schedule/data/repositories/schedule_repository.dart';
 import '../features/schedule/presentation/view_models/schedule_view_model.dart';
+import '../features/settings/presentation/view_models/settings_view_model.dart';
 import '../features/tasks/data/repositories/task_category_repository.dart';
 import '../features/tasks/data/repositories/task_repository.dart';
 import '../features/tasks/presentation/view_models/tasks_view_model.dart';
 import 'router/app_router.dart';
+import 'theme/app_accent.dart';
+import 'theme/app_motion.dart';
 import 'theme/app_theme.dart';
 
 /// Root widget aplikasi RuangRencana yang menyusun dependency injection
-/// (Repository, Settings, EventBus, Clock, ViewModel), siklus hidup aplikasi,
-/// lokalisasi `id_ID`, tema Material 3, dan GoRouter.
+/// (Repository, Settings, EventBus, Clock, DynamicColor, ViewModel),
+/// siklus hidup aplikasi, lokalisasi `id_ID`, tema dinamis Material 3,
+/// edge-to-edge system bar, skala teks, dan GoRouter.
 class RuangRencanaApp extends StatefulWidget {
   const RuangRencanaApp({
     this.initialLocation = '/beranda',
@@ -43,6 +48,7 @@ class RuangRencanaApp extends StatefulWidget {
     this.appDatabase,
     this.clock,
     this.eventBus,
+    this.dynamicColorService,
     this.settingsRepository,
     this.courseRepository,
     this.assessmentComponentRepository,
@@ -63,6 +69,7 @@ class RuangRencanaApp extends StatefulWidget {
   final AppDatabase? appDatabase;
   final Clock? clock;
   final AppEventBus? eventBus;
+  final DynamicColorService? dynamicColorService;
   final SettingsRepository? settingsRepository;
   final CourseRepository? courseRepository;
   final AssessmentComponentRepository? assessmentComponentRepository;
@@ -86,6 +93,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
   late final Clock _clock;
   late final AppEventBus _eventBus;
   late final DayTicker _dayTicker;
+  late final DynamicColorService _dynamicColorService;
   late final bool _ownsEventBus;
   late final bool _ownsSettingsRepo;
   late final AppLifecycleListener _lifecycleListener;
@@ -103,6 +111,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
   late final AcademicRepository _academicRepository;
   late final DashboardRepository _dashboardRepository;
 
+  late final SettingsViewModel _settingsViewModel;
   late final DashboardViewModel _dashboardViewModel;
   late final ScheduleViewModel _scheduleViewModel;
   late final TasksViewModel _tasksViewModel;
@@ -125,6 +134,10 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     _eventBus = providedBus ?? AppEventBus();
 
     _dayTicker = b?.dayTicker ?? DayTicker(eventBus: _eventBus, clock: _clock);
+    _dynamicColorService =
+        widget.dynamicColorService ??
+        b?.dynamicColorService ??
+        const StaticDynamicColorService();
 
     final providedSettings = widget.settingsRepository ?? b?.settingsRepository;
     _ownsSettingsRepo = providedSettings == null;
@@ -234,6 +247,10 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
           clock: _clock,
         );
 
+    _settingsViewModel = SettingsViewModel(
+      repository: _settingsRepository,
+      dynamicColorService: _dynamicColorService,
+    );
     _dashboardViewModel = DashboardViewModel(
       repository: _dashboardRepository,
       eventBus: _eventBus,
@@ -278,6 +295,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
     _lifecycleListener.dispose();
     _dayTicker.dispose();
     _router.dispose();
+    _settingsViewModel.dispose();
     _dashboardViewModel.dispose();
     _scheduleViewModel.dispose();
     _tasksViewModel.dispose();
@@ -301,6 +319,7 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
         Provider<AppDatabase>.value(value: _appDatabase),
         Provider<Clock>.value(value: _clock),
         Provider<AppEventBus>.value(value: _eventBus),
+        Provider<DynamicColorService>.value(value: _dynamicColorService),
         Provider<SettingsRepository>.value(value: _settingsRepository),
         Provider<AssessmentComponentRepository>.value(
           value: _assessmentComponentRepository,
@@ -316,6 +335,9 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
         Provider<TermRepository>.value(value: _termRepository),
         Provider<GradingScaleRepository>.value(value: _gradingScaleRepository),
         Provider<AcademicRepository>.value(value: _academicRepository),
+        ChangeNotifierProvider<SettingsViewModel>.value(
+          value: _settingsViewModel,
+        ),
         ChangeNotifierProvider<DashboardViewModel>.value(
           value: _dashboardViewModel,
         ),
@@ -336,26 +358,66 @@ class _RuangRencanaAppState extends State<RuangRencanaApp> {
           value: _coursesViewModel,
         ),
       ],
-      child: MaterialApp.router(
-        title: AppConstants.appName,
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        supportedLocales: const [Locale('id', 'ID')],
-        locale: const Locale('id', 'ID'),
-        routerConfig: _router,
-        builder: (context, child) {
-          return StreamBuilder<AppSettings>(
-            stream: _settingsRepository.watch(),
-            initialData: _settingsRepository.current,
-            builder: (context, snapshot) {
-              final settings = snapshot.data ?? _settingsRepository.current;
+      child: AnimatedBuilder(
+        animation: _settingsViewModel,
+        builder: (context, _) {
+          final settings = _settingsViewModel.settings;
+          final accent = AppAccent.fromKey(settings.accentKey);
+          final useDynamic =
+              settings.useDynamicColor && _dynamicColorService.isSupported;
+          final dynamicPalette = _dynamicColorService.palette;
+
+          final lightTheme = AppTheme.forAccent(
+            brightness: Brightness.light,
+            accent: accent,
+            dynamicPalette: dynamicPalette,
+            useDynamicColor: useDynamic,
+            reduceMotion: settings.reduceMotion,
+          );
+          final darkTheme = AppTheme.forAccent(
+            brightness: Brightness.dark,
+            accent: accent,
+            dynamicPalette: dynamicPalette,
+            useDynamicColor: useDynamic,
+            reduceMotion: settings.reduceMotion,
+          );
+
+          return MaterialApp.router(
+            title: AppConstants.appName,
+            debugShowCheckedModeBanner: false,
+            theme: lightTheme,
+            darkTheme: darkTheme,
+            themeMode: settings.themeMode,
+            themeAnimationDuration: settings.reduceMotion
+                ? AppMotion.instant
+                : AppMotion.themeChange,
+            themeAnimationCurve: AppMotion.emphasized,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            supportedLocales: const [Locale('id', 'ID')],
+            locale: const Locale('id', 'ID'),
+            routerConfig: _router,
+            builder: (context, child) {
               final media = MediaQuery.of(context);
-              return MediaQuery(
-                data: media.copyWith(
-                  alwaysUse24HourFormat: settings.use24HourFormat,
+              final systemScale = media.textScaler.scale(1.0);
+              final effectiveScale = (systemScale * settings.textScale).clamp(
+                0.8,
+                2.0,
+              );
+              final brightness = Theme.of(context).brightness;
+              final overlayStyle = AppTheme.systemOverlayStyle(brightness);
+
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: overlayStyle,
+                child: AppMotionScope(
+                  reduceMotion: settings.reduceMotion,
+                  child: MediaQuery(
+                    data: media.copyWith(
+                      alwaysUse24HourFormat: settings.use24HourFormat,
+                      textScaler: TextScaler.linear(effectiveScale),
+                    ),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
-                child: child ?? const SizedBox.shrink(),
               );
             },
           );

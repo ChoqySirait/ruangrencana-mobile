@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:ruangrencana/app/theme/app_colors.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
 import 'package:ruangrencana/core/utils/date_formatter.dart';
 import 'package:ruangrencana/features/courses/data/models/course_item.dart';
 import 'package:ruangrencana/features/schedule/data/models/schedule_item.dart';
@@ -15,11 +15,14 @@ class CourseInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
+
     return Row(
       children: [
-        Icon(icon, size: 16, color: AppColors.textSecondary),
+        Icon(icon, size: 16, color: colorScheme.onSurfaceVariant),
         const SizedBox(width: AppSpacing.xs),
-        Expanded(child: Text(text, style: AppTextStyles.bodyMedium)),
+        Expanded(child: Text(text, style: textTheme.bodyMedium)),
       ],
     );
   }
@@ -40,18 +43,25 @@ class CourseScheduleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     return ListTile(
-      leading: const CircleAvatar(
-        backgroundColor: AppColors.primarySoft,
-        child: Icon(Icons.access_time_rounded, color: AppColors.primaryNavy),
+      leading: CircleAvatar(
+        backgroundColor: colorScheme.primaryContainer,
+        child: Icon(
+          Icons.access_time_rounded,
+          color: colorScheme.onPrimaryContainer,
+        ),
       ),
       title: Text(
         '${DateFormatter.fullDayName(schedule.dayOfWeek)}, ${schedule.timeRange}',
-        style: AppTextStyles.titleSmall,
+        style: AppTypography.tabular(textTheme.titleSmall),
       ),
       subtitle: Text(
         '${schedule.room.isNotEmpty ? schedule.room : 'Ruang Kelas'} • ${schedule.sessionType.label}',
-        style: AppTextStyles.bodySmall,
+        style: textTheme.bodySmall,
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -62,10 +72,10 @@ class CourseScheduleTile extends StatelessWidget {
             onPressed: onEdit,
           ),
           IconButton(
-            icon: const Icon(
-              Icons.delete_outline,
+            icon: Icon(
+              Icons.delete_outline_rounded,
               size: 20,
-              color: AppColors.error,
+              color: semantic.danger,
             ),
             tooltip: 'Hapus Jadwal',
             onPressed: onDelete,
@@ -95,18 +105,22 @@ class CourseAssessmentComponentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     return ListTile(
       title: Row(
         children: [
-          Expanded(
-            child: Text(component.name, style: AppTextStyles.titleSmall),
-          ),
+          Expanded(child: Text(component.name, style: textTheme.titleSmall)),
           if (component.hasScore)
             Text(
               component.score!.toStringAsFixed(1),
-              style: AppTextStyles.titleMedium.copyWith(
-                color: AppColors.primaryNavy,
-                fontWeight: FontWeight.bold,
+              style: AppTypography.tabular(
+                textTheme.titleMedium?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
         ],
@@ -118,15 +132,12 @@ class CourseAssessmentComponentTile extends StatelessWidget {
             'Bobot ${component.weightPercent.toStringAsFixed(0)}% • '
             '${component.isMandatory ? 'Wajib' : 'Opsional'}'
             '${component.hasScore ? ' • Kontribusi: ${(component.score! * component.weightPercent / 100.0).toStringAsFixed(1)}' : ''}',
-            style: AppTextStyles.bodySmall,
+            style: AppTypography.tabular(textTheme.bodySmall),
           ),
           if (component.notes.isNotEmpty)
             Text(
               'Catatan: ${component.notes}',
-              style: AppTextStyles.bodySmall.copyWith(
-                fontStyle: FontStyle.italic,
-                color: AppColors.textSecondary,
-              ),
+              style: textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
             ),
         ],
       ),
@@ -144,16 +155,16 @@ class CourseAssessmentComponentTile extends StatelessWidget {
               onPressed: onSetScore,
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xxs,
                 ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(48, 36),
               ),
-              child: const Text('Beri Nilai', style: TextStyle(fontSize: 12)),
+              child: Text('Beri Nilai', style: textTheme.labelSmall),
             ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, size: 20),
+            tooltip: 'Opsi komponen',
             onSelected: (val) {
               switch (val) {
                 case 'edit_score':
@@ -182,19 +193,19 @@ class CourseAssessmentComponentTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'delete_score',
                   child: Row(
                     children: [
                       Icon(
                         Icons.remove_circle_outline,
                         size: 18,
-                        color: AppColors.error,
+                        color: semantic.danger,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
                         'Hapus Nilai',
-                        style: TextStyle(color: AppColors.error),
+                        style: TextStyle(color: semantic.danger),
                       ),
                     ],
                   ),
@@ -211,19 +222,19 @@ class CourseAssessmentComponentTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'delete_comp',
                 child: Row(
                   children: [
                     Icon(
-                      Icons.delete_outline,
+                      Icons.delete_outline_rounded,
                       size: 18,
-                      color: AppColors.error,
+                      color: semantic.danger,
                     ),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Text(
                       'Hapus Komponen',
-                      style: TextStyle(color: AppColors.error),
+                      style: TextStyle(color: semantic.danger),
                     ),
                   ],
                 ),

@@ -1,7 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_theme_extensions.dart';
+import 'motion/app_haptics.dart';
 
 /// Kerangka navigasi utama (Shell) yang menampilkan bilah navigasi bawah
 /// persisten untuk lima destinasi utama RuangRencana.
@@ -11,6 +12,9 @@ class AppShellScaffold extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   void _onDestinationSelected(int index) {
+    if (index != navigationShell.currentIndex) {
+      AppHaptics.selection();
+    }
     navigationShell.goBranch(
       index,
       initialLocation: index == navigationShell.currentIndex,
@@ -19,11 +23,17 @@ class AppShellScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.border)),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+            ),
+          ),
         ),
         child: NavigationBar(
           selectedIndex: navigationShell.currentIndex,

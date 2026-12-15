@@ -3,12 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../../app/router/app_router.dart';
-import '../../../../../app/theme/app_colors.dart';
+import '../../../../../app/theme/app_radius.dart';
 import '../../../../../app/theme/app_spacing.dart';
 import '../../../../../app/theme/app_text_styles.dart';
-import '../../../../../core/widgets/info_badge.dart';
-import '../../../../../core/widgets/metric_summary_card.dart';
+import '../../../../../app/theme/app_theme_extensions.dart';
+import '../../../../../core/widgets/app_card.dart';
+import '../../../../../core/widgets/course_color_widgets.dart';
+import '../../../../../core/widgets/empty_state.dart';
+import '../../../../../core/widgets/metric_tile.dart';
+import '../../../../../core/widgets/motion/expandable_section.dart';
+import '../../../../../core/widgets/motion/fade_slide_in.dart';
 import '../../../../../core/widgets/section_header.dart';
+import '../../../../../core/widgets/status_badge.dart';
 import '../../data/models/academic_overview.dart';
 import '../view_models/academic_view_model.dart';
 
@@ -22,6 +28,9 @@ class AcademicView extends StatelessWidget {
   Widget build(BuildContext context) {
     final vm = context.watch<AcademicViewModel>();
     final overview = vm.overview;
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -50,100 +59,119 @@ class AcademicView extends StatelessWidget {
           vertical: AppSpacing.xs,
         ),
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: InkWell(
-              onTap: () => context.pushNamed(AppRoutes.semesterList),
-              borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-              child: InfoBadge(
-                label: overview.activeSemesterLabel,
-                tone: BadgeTone.primary,
-                icon: Icons.calendar_today_outlined,
+          FadeSlideIn(
+            staggerIndex: 0,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: () => context.pushNamed(AppRoutes.semesterList),
+                borderRadius: AppRadius.circularPill,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: StatusBadge(
+                    label: overview.activeSemesterLabel,
+                    tone: StatusTone.primary,
+                    icon: Icons.calendar_today_outlined,
+                  ),
+                ),
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
 
-          // Ringkasan IPS & IPK
-          Row(
-            children: [
-              Expanded(
-                child: MetricSummaryCard(
+          // Ringkasan IPS & IPK (otomatis bertumpuk pada skala teks besar)
+          FadeSlideIn(
+            staggerIndex: 1,
+            child: Builder(
+              builder: (context) {
+                final ipsCard = MetricTile(
                   label: 'IPS Sementara',
-                  value: overview.provisionalIps.toStringAsFixed(2),
+                  numericValue: overview.provisionalIps,
+                  decimalPlaces: 2,
                   subtitle:
                       '${overview.activeSks} SKS • ${overview.finalizedCourseCount}/${overview.courseGrades.length} final',
-                  accentColor: AppColors.primaryNavy,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: MetricSummaryCard(
+                  accentColor: colorScheme.primary,
+                );
+                final ipkCard = MetricTile(
                   label: 'IPK Kumulatif',
-                  value: overview.cumulativeIpk.toStringAsFixed(2),
+                  numericValue: overview.cumulativeIpk,
+                  decimalPlaces: 2,
                   subtitle: '${overview.totalPassedSks} SKS lulus',
-                  accentColor: AppColors.secondaryTeal,
-                ),
-              ),
-            ],
+                  accentColor: semantic.success,
+                );
+                if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.5) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ipsCard,
+                      const SizedBox(height: AppSpacing.sm),
+                      ipkCard,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: ipsCard),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: ipkCard),
+                  ],
+                );
+              },
+            ),
           ),
 
           const SizedBox(height: AppSpacing.md),
 
-          // Pintu masuk Simulasi Nilai
-          Card(
-            color: AppColors.primaryNavy,
-            child: InkWell(
+          // Kartu Hero tunggal layar: Pintu masuk Simulasi Nilai
+          FadeSlideIn(
+            staggerIndex: 2,
+            child: AppCard(
+              variant: AppCardVariant.hero,
               onTap: () => context.pushNamed(AppRoutes.gradeSimulation),
-              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(
-                          AppSpacing.radiusMd,
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: colorScheme.onPrimary.withValues(alpha: 0.14),
+                      borderRadius: AppRadius.circularSm,
+                    ),
+                    child: Icon(
+                      Icons.calculate_outlined,
+                      color: colorScheme.onPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Simulasi Nilai & Proyeksi IPS',
+                          style: textTheme.titleSmall?.copyWith(
+                            color: colorScheme.onPrimary,
+                          ),
                         ),
-                      ),
-                      child: const Icon(
-                        Icons.calculate_outlined,
-                        color: AppColors.textOnPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Simulasi Nilai & Proyeksi IPS',
-                            style: AppTextStyles.titleSmall.copyWith(
-                              color: AppColors.textOnPrimary,
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Uji skenario nilai akhir tanpa mengubah catatan akademik asli.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onPrimary.withValues(
+                              alpha: 0.85,
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            'Uji skenario nilai akhir tanpa mengubah catatan akademik asli.',
-                            style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textOnPrimary.withValues(
-                                alpha: 0.85,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 16,
-                      color: AppColors.textOnPrimary,
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                    color: colorScheme.onPrimary,
+                  ),
+                ],
               ),
             ),
           ),
@@ -151,58 +179,53 @@ class AcademicView extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
 
           // Info Skala Penilaian Aktif
-          Card(
-            color: AppColors.surfaceSubtle,
-            child: InkWell(
+          FadeSlideIn(
+            staggerIndex: 3,
+            child: AppCard(
+              variant: AppCardVariant.tonal,
               onTap: () => context.pushNamed(AppRoutes.gradingScaleList),
-              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.tune_outlined,
-                      size: 20,
-                      color: AppColors.primaryNavy,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Skala Penilaian Semester Aktif',
-                            style: AppTextStyles.labelSmall,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.tune_outlined,
+                    size: 20,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Skala Penilaian Semester Aktif',
+                          style: textTheme.labelSmall,
+                        ),
+                        Text(
+                          overview.gradingScaleName,
+                          style: textTheme.titleSmall?.copyWith(
+                            color: colorScheme.primary,
                           ),
-                          Text(
-                            overview.gradingScaleName,
-                            style: AppTextStyles.titleSmall.copyWith(
-                              color: AppColors.primaryNavy,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const Text(
-                      'Kelola',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryNavy,
-                      ),
+                  ),
+                  Text(
+                    'Kelola',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: colorScheme.primary,
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 12,
-                      color: AppColors.primaryNavy,
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 12,
+                    color: colorScheme.primary,
+                  ),
+                ],
               ),
             ),
           ),
@@ -212,64 +235,74 @@ class AcademicView extends StatelessWidget {
           // Seksi Progres Akademik
           const SectionHeader(title: 'Progres Akademik'),
           const SizedBox(height: AppSpacing.xs),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+          FadeSlideIn(
+            staggerIndex: 4,
+            child: AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Progres Tempuh SKS',
-                          style: AppTextStyles.titleSmall,
+                          style: textTheme.titleSmall,
                         ),
                       ),
                       Text(
                         '${overview.totalPassedSks} / ${overview.targetGraduationSks} SKS',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          color: AppColors.primaryNavy,
+                        style: AppTypography.tabular(
+                          textTheme.labelLarge?.copyWith(
+                            color: colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    borderRadius: AppRadius.circularPill,
                     child: LinearProgressIndicator(
                       value: vm.sksProgressRatio,
                       minHeight: 8,
-                      backgroundColor: AppColors.surfaceSubtle,
-                      color: AppColors.secondaryTeal,
+                      color: semantic.success,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     '${overview.completedSksBeforeActive} SKS lulus lampau + ${overview.activePassedSks} SKS lulus aktif (${overview.totalEnrolledSks} SKS total ditempuh)',
-                    style: AppTextStyles.bodySmall,
+                    style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   const Divider(),
                   const SizedBox(height: AppSpacing.sm),
-                  const Text(
+                  Text(
                     'Riwayat IPS Semester Selesai',
-                    style: AppTextStyles.labelLarge,
+                    style: textTheme.labelLarge,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   if (overview.historicalSemesters.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xs,
+                      ),
                       child: Text(
                         'Belum ada riwayat semester lampau.',
-                        style: AppTextStyles.bodySmall,
+                        style: textTheme.bodySmall,
                       ),
                     )
                   else
                     Column(
-                      children: overview.historicalSemesters.map((record) {
-                        return _HistoricalSemesterTile(record: record);
-                      }).toList(),
+                      children: overview.historicalSemesters
+                          .map(
+                            (record) => Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.xs,
+                              ),
+                              child: _HistoricalSemesterTile(record: record),
+                            ),
+                          )
+                          .toList(),
                     ),
                 ],
               ),
@@ -285,32 +318,33 @@ class AcademicView extends StatelessWidget {
             onActionTap: () => context.pushNamed(AppRoutes.courses),
           ),
           const SizedBox(height: AppSpacing.xxs),
-          const Text(
+          Text(
             'Nilai sementara dihitung hanya dari bobot komponen yang sudah dinilai.',
-            style: AppTextStyles.bodySmall,
+            style: textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpacing.sm),
           if (overview.courseGrades.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  'Belum ada mata kuliah aktif pada semester ini.',
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
+            EmptyState(
+              compact: true,
+              icon: Icons.school_outlined,
+              title: 'Belum ada mata kuliah aktif',
+              description: 'Tambahkan mata kuliah pada semester aktif untuk memantau proyeksi nilai dan IPS.',
+              actionLabel: 'Tambah Mata Kuliah',
+              actionIcon: Icons.add_rounded,
+              onAction: () => context.pushNamed(AppRoutes.addCourse),
             )
           else
-            ...overview.courseGrades.map(
-              (item) => Padding(
+            ...overview.courseGrades.indexed.map(
+              (entry) => Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _CourseGradeCard(
-                  summary: item,
-                  onTap: () => context.pushNamed(
-                    AppRoutes.courseDetail,
-                    pathParameters: {'courseId': item.course.id},
+                child: FadeSlideIn(
+                  staggerIndex: entry.$1 + 5,
+                  child: _CourseGradeCard(
+                    summary: entry.$2,
+                    onTap: () => context.pushNamed(
+                      AppRoutes.courseDetail,
+                      pathParameters: {'courseId': entry.$2.course.id},
+                    ),
                   ),
                 ),
               ),
@@ -335,70 +369,68 @@ class _CourseGradeCard extends StatelessWidget {
         ? calc.provisionalAverage!.toStringAsFixed(1)
         : '-';
     final gradedPct = calc.gradedWeightPercent.toStringAsFixed(0);
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
 
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
                   children: [
-                    Row(
-                      children: [
-                        InfoBadge(
-                          label: summary.course.code,
-                          tone: BadgeTone.neutral,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        InfoBadge(
-                          label: calc.isFinalReady ? 'Final' : 'Sementara',
-                          tone: calc.isFinalReady
-                              ? BadgeTone.secondary
-                              : BadgeTone.warning,
-                        ),
-                      ],
+                    CourseChip(
+                      label: summary.course.code,
+                      courseCode: summary.course.code,
+                      colorValue: summary.course.colorValue,
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      summary.course.name,
-                      style: AppTextStyles.titleSmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      '${summary.course.sks} SKS • $gradedPct% bobot sudah dinilai',
-                      style: AppTextStyles.bodySmall,
+                    StatusBadge(
+                      label: calc.isFinalReady ? 'Final' : 'Sementara',
+                      tone: calc.isFinalReady
+                          ? StatusTone.success
+                          : StatusTone.warning,
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  summary.course.name,
+                  style: textTheme.titleSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  '${summary.course.sks} SKS • $gradedPct% bobot sudah dinilai',
+                  style: textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                summary.letterGrade,
+                style: AppTypography.tabular(
+                  textTheme.headlineMedium?.copyWith(
+                    color: colorScheme.primary,
+                  ),
+                ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    summary.letterGrade,
-                    style: AppTextStyles.headlineMedium.copyWith(
-                      color: AppColors.primaryNavy,
-                    ),
-                  ),
-                  Text(
-                    'Skor $scoreText',
-                    style: AppTextStyles.labelSmall.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+              Text(
+                'Skor $scoreText',
+                style: AppTypography.tabular(textTheme.labelSmall),
               ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
@@ -411,66 +443,46 @@ class _HistoricalSemesterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.surfaceSubtle,
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        side: const BorderSide(color: AppColors.border),
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
+    return AppCard(
+      variant: AppCardVariant.tonal,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
       ),
-      elevation: 0,
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  record.semesterLabel,
-                  style: AppTextStyles.labelLarge.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              InfoBadge(
-                label: 'IPS ${record.ips.toStringAsFixed(2)}',
-                tone: BadgeTone.primary,
-              ),
-            ],
-          ),
-          subtitle: Text(
+      child: ExpandableSection(
+        title: record.semesterLabel,
+        subtitle:
             '${record.sks} SKS total • ${record.effectivePassedSks} SKS lulus',
-            style: AppTextStyles.bodySmall,
+        trailingBadge: StatusBadge(
+          label: 'IPS ${record.ips.toStringAsFixed(2)}',
+          tone: StatusTone.primary,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xs,
+            0,
+            AppSpacing.xs,
+            AppSpacing.xs,
           ),
-          children: [
-            if (record.courses.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.sm),
-                child: Text(
+          child: record.courses.isEmpty
+              ? Text(
                   'Tidak ada data rincian mata kuliah.',
-                  style: AppTextStyles.bodySmall,
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
-                  0,
-                  AppSpacing.sm,
-                  AppSpacing.sm,
-                ),
-                child: Column(
+                  style: textTheme.bodySmall,
+                )
+              : Column(
                   children: record.courses.map((course) {
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         children: [
-                          InfoBadge(
+                          CourseChip(
                             label: course.courseCode,
-                            tone: BadgeTone.neutral,
+                            courseCode: course.courseCode,
+                            showDot: false,
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
@@ -479,14 +491,16 @@ class _HistoricalSemesterTile extends StatelessWidget {
                               children: [
                                 Text(
                                   course.courseName,
-                                  style: AppTextStyles.bodyMedium.copyWith(
+                                  style: textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w500,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
                                   '${course.sks} SKS • Skor ${course.score != null ? course.score!.toStringAsFixed(1) : '-'}',
-                                  style: AppTextStyles.bodySmall,
+                                  style: AppTypography.tabular(
+                                    textTheme.bodySmall,
+                                  ),
                                 ),
                               ],
                             ),
@@ -494,11 +508,13 @@ class _HistoricalSemesterTile extends StatelessWidget {
                           const SizedBox(width: AppSpacing.xs),
                           Text(
                             course.letterGrade,
-                            style: AppTextStyles.titleMedium.copyWith(
-                              color: course.isPassed
-                                  ? AppColors.primaryNavy
-                                  : AppColors.error,
-                              fontWeight: FontWeight.bold,
+                            style: AppTypography.tabular(
+                              textTheme.titleMedium?.copyWith(
+                                color: course.isPassed
+                                    ? colorScheme.primary
+                                    : semantic.danger,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
@@ -506,8 +522,6 @@ class _HistoricalSemesterTile extends StatelessWidget {
                     );
                   }).toList(),
                 ),
-              ),
-          ],
         ),
       ),
     );

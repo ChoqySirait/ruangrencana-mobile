@@ -8,11 +8,14 @@
 
 ## Status Proyek
 
-Saat ini proyek telah menyelesaikan **Fase 1 (F01) — Fondasi Teknis V2** di atas implementasi basis data SQLite v1:
+Saat ini proyek telah menyelesaikan **Fase 2 (F02) — Design System, Tema Dinamis & Sistem Motion** di atas fondasi F01:
 
 - Fondasi proyek Flutter (Android-first) dengan arsitektur **MVVM** dan struktur *feature-first*.
-- Sistem desain **Material Design 3** (Mode Terang; perluasan tema gelap & aksen dijadwalkan di F02).
-- Navigasi lima halaman utama persisten menggunakan **GoRouter** (`StatefulShellRoute`) beserta rute sekunder (Kalender, Mata Kuliah, Detail Mata Kuliah, Tambah/Detail/Ubah Tugas, Semester, Skala Nilai, Simulasi Nilai).
+- Sistem desain **Material Design 3** penuh dengan **Mode Terang & Gelap**, **6 preset warna aksen** (*Navy* `#17324D` bawaan + *Teal*, *Samudra*, *Lavender*, *Daun*, *Senja*), **Material You** (Android 12+ melalui *platform channel* native bebas konflik `material_ui`), `ThemeExtension` warna semantik (`AppSemanticColors`) dan palet kurasi 12 warna mata kuliah (`AppCourseColors`), serta *edge-to-edge system bars* & *predictive back* Android.
+- Font lokal **Plus Jakarta Sans** (bobot 400–800, lisensi SIL OFL 1.1 terdaftar di `LicenseRegistry`) dengan *tabular figures* untuk angka IPS/IPK/SKS/jam dan skala teks adaptif hingga 2.0.
+- Sistem motion terpadu (`FadeSlideIn`, `AnimatedCount`, `PressableScale`, `AnimatedCheckCircle`, `ExpandableSection`, `FadeThroughSwitcher`, transisi *fade through* antar-tab, *shared axis* untuk detail/form, `Hero`, dan `AppHaptics`) yang menghormati pengaturan **Kurangi animasi** dan `MediaQuery.disableAnimations`.
+- Kerangka **Pengaturan** (`/pengaturan`) dan **Pengaturan → Tampilan** (`/pengaturan/tampilan`) dengan pratinjau langsung.
+- Navigasi lima halaman utama persisten menggunakan **GoRouter** (`StatefulShellRoute`) beserta rute sekunder (Pengaturan, Kalender, Mata Kuliah, Detail Mata Kuliah, Tambah/Detail/Ubah Tugas, Semester, Skala Nilai, Simulasi Nilai).
 - Lapisan basis data relasional **SQLite Skema V2** (`sqflite`) dengan **14 tabel** ternormalisasi, **20 indeks** query, penegakan *foreign key*, transaksi atomik, DDL V1 beku (`DatabaseSchemaV1`), serta migrasi `MigrationV1ToV2` (termasuk *table rebuild* `assignments` dengan `course_id` dan `due_at` nullable serta verifikasi `PRAGMA foreign_key_check`).
 - Repositori terintegrasi penuh ke SQLite dengan pemecahan tanggung jawab (`TermRepository`, `GradingScaleRepository`, `AcademicOverviewService`, `AssessmentComponentRepository`, `TaskCategoryRepository`, `AcademicEventRepository`, `CourseRepository`, `ScheduleRepository`, `TaskRepository`, `ProfileRepository`, `SettingsRepository`) dan strategi *cache-backed / offline-first*.
 - `SettingsRepository` bertipe (`AppSettings`) di atas `app_preferences` dengan migrasi otomatis preferensi lama dan pemulihan nilai JSON rusak.
@@ -29,10 +32,10 @@ Saat ini proyek telah menyelesaikan **Fase 1 (F01) — Fondasi Teknis V2** di at
 | --- | --- |
 | Framework | Flutter (SDK 3.50.0, stable) |
 | Bahasa | Dart (3.14.0) |
-| Sistem Desain | Material Design 3 (`material_ui`) |
+| Sistem Desain | Material Design 3 (`material_ui`) + font lokal Plus Jakarta Sans |
 | Arsitektur | MVVM (*feature-first*) + Repository Pattern |
 | State Management | `provider` (`ChangeNotifier`) |
-| Navigasi | `go_router` (`StatefulShellRoute.indexedStack`) |
+| Navigasi | `go_router` (`StatefulShellRoute` + `FadeThroughBranchContainer`) |
 | Persistensi Lokal | SQLite melalui `sqflite` & `path` (Skema V2) |
 | Lokalisasi & Format | `flutter_localizations` + `intl` (`id_ID`) |
 | Pengujian Database Lokal | `sqflite_common_ffi` (diperbarui terpusat di Fase 11) |
@@ -55,9 +58,10 @@ lib/
 │   ├── errors/                   # AppFailure, ErrorMapper, AppLogger
 │   ├── events/                   # AppEventBus (sinkronisasi lintas fitur)
 │   ├── lifecycle/                # DayTicker (deteksi ganti hari)
+│   ├── platform/                 # DynamicColorService (Material You Android 12+)
 │   ├── settings/                 # AppSettings & SettingsRepository bertipe
 │   ├── utils/                    # AcademicCalculator, Clock, EntityId, DateFormatter (intl), DatePickerHelper
-│   └── widgets/                  # Widget presentasi bersama (shell, badge, kartu)
+│   └── widgets/                  # Komponen bersama (AppCard, StatusBadge, EmptyState, motion/, dsb.)
 └── features/
     ├── dashboard/                # Beranda
     ├── schedule/                 # Jadwal kuliah mingguan
@@ -69,7 +73,8 @@ lib/
     │   ├── scales/               # Manajemen skala nilai (GradingScaleRepository)
     │   ├── grades/               # Agregasi IPS/IPK & overview akademik
     │   └── simulator/            # Simulasi nilai hipotetis (terpisah dari data asli)
-    └── profile/                  # Profil mahasiswa & preferensi
+    ├── profile/                  # Profil mahasiswa & preferensi
+    └── settings/                 # Kerangka Pengaturan & Pengaturan Tampilan
 ```
 
 ---

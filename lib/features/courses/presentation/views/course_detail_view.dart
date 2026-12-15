@@ -4,12 +4,20 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:ruangrencana/app/router/app_router.dart';
-import 'package:ruangrencana/app/theme/app_colors.dart';
+import 'package:ruangrencana/app/theme/app_radius.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
 import 'package:ruangrencana/core/events/app_event_bus.dart';
-import 'package:ruangrencana/core/widgets/info_badge.dart';
+import 'package:ruangrencana/core/widgets/app_bottom_sheet.dart';
+import 'package:ruangrencana/core/widgets/app_card.dart';
+import 'package:ruangrencana/core/widgets/app_snackbar.dart';
+import 'package:ruangrencana/core/widgets/course_color_widgets.dart';
+import 'package:ruangrencana/core/widgets/empty_state.dart';
+import 'package:ruangrencana/core/widgets/motion/animated_count.dart';
+import 'package:ruangrencana/core/widgets/motion/fade_slide_in.dart';
 import 'package:ruangrencana/core/widgets/section_header.dart';
+import 'package:ruangrencana/core/widgets/status_badge.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/courses/data/repositories/course_repository.dart';
 import 'package:ruangrencana/features/courses/presentation/view_models/course_detail_view_model.dart';
@@ -52,23 +60,48 @@ class _CourseDetailBody extends StatelessWidget {
     final vm = context.watch<CourseDetailViewModel>();
     final tasksVm = context.watch<TasksViewModel>();
     final course = vm.course;
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final isReducedMotion = context.motion.isReduced;
 
     if (course == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Detail Mata Kuliah')),
-        body: const Center(
-          child: Text(
-            'Mata kuliah tidak ditemukan.',
-            style: AppTextStyles.bodyMedium,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: EmptyState(
+              icon: Icons.school_outlined,
+              title: 'Mata Kuliah Tidak Ditemukan',
+              description:
+                  'Data mata kuliah mungkin telah dihapus atau tidak tersedia.',
+              actionLabel: 'Kembali',
+              onAction: () => context.pop(),
+            ),
           ),
         ),
       );
     }
 
     final calc = course.gradeCalculation;
+    final isWeightComplete =
+        (calc.totalConfiguredWeightPercent - 100.0).abs() <= 0.001;
     final courseTasks = tasksVm.allAssignments
         .where((item) => item.courseId == course.id)
         .toList(growable: false);
+
+    Widget codeChip = CourseChip(
+      label: course.code,
+      courseCode: course.code,
+      colorValue: course.colorValue,
+    );
+    if (!isReducedMotion) {
+      codeChip = Hero(
+        tag: 'course-chip-${course.id}',
+        child: Material(type: MaterialType.transparency, child: codeChip),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -86,69 +119,51 @@ class _CourseDetailBody extends StatelessWidget {
             },
           ),
           PopupMenuButton<String>(
+            tooltip: 'Opsi lainnya',
             onSelected: (val) async {
               switch (val) {
                 case 'archive':
                   final success = await vm.archiveCourse();
                   if (context.mounted && success) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Mata kuliah berhasil diarsipkan.'),
-                      ),
+                    AppSnackbar.show(
+                      context,
+                      'Mata kuliah berhasil diarsipkan.',
                     );
                   }
                   break;
                 case 'unarchive':
                   final success = await vm.unarchiveCourse();
                   if (context.mounted && success) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Arsip mata kuliah dibuka kembali.'),
-                      ),
+                    AppSnackbar.show(
+                      context,
+                      'Arsip mata kuliah dibuka kembali.',
                     );
                   }
                   break;
                 case 'delete':
-                  final confirm = await showDialog<bool>(
+                  final confirm = await showConfirmSheet(
                     context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Hapus Mata Kuliah?'),
-                      content: Text(
+                    title: 'Hapus Mata Kuliah?',
+                    message:
                         'Apakah Anda yakin ingin menghapus "${course.name}"? '
                         'Jadwal dan komponen penilaian terkait akan dihapus, sedangkan tugas terkait tetap disimpan sebagai tugas pribadi.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('Batal'),
-                        ),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.error,
-                          ),
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('Hapus'),
-                        ),
-                      ],
-                    ),
+                    confirmLabel: 'Hapus Mata Kuliah',
                   );
 
-                  if (confirm == true && context.mounted) {
+                  if (confirm && context.mounted) {
                     final success = await vm.deleteCourse(force: true);
                     if (context.mounted) {
                       if (success) {
                         context.pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Mata kuliah berhasil dihapus.'),
-                          ),
+                        AppSnackbar.show(
+                          context,
+                          'Mata kuliah "${course.name}" berhasil dihapus.',
                         );
                       } else if (vm.errorMessage != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(vm.errorMessage!),
-                            backgroundColor: AppColors.error,
-                          ),
+                        AppSnackbar.show(
+                          context,
+                          vm.errorMessage!,
+                          isError: true,
                         );
                       }
                     }
@@ -179,17 +194,17 @@ class _CourseDetailBody extends StatelessWidget {
                     ],
                   ),
                 ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'delete',
                 child: Row(
                   children: [
                     Icon(
-                      Icons.delete_outline,
+                      Icons.delete_outline_rounded,
                       size: 18,
-                      color: AppColors.error,
+                      color: semantic.danger,
                     ),
-                    SizedBox(width: 8),
-                    Text('Hapus', style: TextStyle(color: AppColors.error)),
+                    const SizedBox(width: 8),
+                    Text('Hapus', style: TextStyle(color: semantic.danger)),
                   ],
                 ),
               ),
@@ -200,9 +215,9 @@ class _CourseDetailBody extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+          FadeSlideIn(
+            staggerIndex: 0,
+            child: AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -210,36 +225,36 @@ class _CourseDetailBody extends StatelessWidget {
                     spacing: AppSpacing.xs,
                     runSpacing: AppSpacing.xs,
                     children: [
-                      InfoBadge(label: course.code, tone: BadgeTone.primary),
-                      InfoBadge(
+                      codeChip,
+                      StatusBadge(
                         label: '${course.sks} SKS',
-                        tone: BadgeTone.secondary,
+                        tone: StatusTone.neutral,
                       ),
                       if (course.isArchived)
-                        const InfoBadge(
+                        const StatusBadge(
                           label: 'Diarsipkan',
-                          tone: BadgeTone.warning,
+                          tone: StatusTone.warning,
                         )
                       else if (calc.isFinalReady)
-                        const InfoBadge(
+                        const StatusBadge(
                           label: 'Nilai Final Siap',
-                          tone: BadgeTone.secondary,
+                          tone: StatusTone.success,
                         )
                       else if (calc.provisionalAverage != null)
-                        InfoBadge(
+                        StatusBadge(
                           label:
                               'Nilai Sementara (${calc.gradedWeightPercent.toStringAsFixed(0)}% terisi)',
-                          tone: BadgeTone.warning,
+                          tone: StatusTone.warning,
                         )
                       else
-                        const InfoBadge(
+                        const StatusBadge(
                           label: 'Belum Ada Nilai',
-                          tone: BadgeTone.neutral,
+                          tone: StatusTone.neutral,
                         ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Text(course.name, style: AppTextStyles.headlineMedium),
+                  Text(course.name, style: textTheme.headlineMedium),
                   const SizedBox(height: AppSpacing.sm),
                   CourseInfoRow(
                     icon: Icons.person_outline_rounded,
@@ -264,9 +279,9 @@ class _CourseDetailBody extends StatelessWidget {
 
           const SizedBox(height: AppSpacing.md),
 
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+          FadeSlideIn(
+            staggerIndex: 1,
+            child: AppCard(
               child: Row(
                 children: [
                   Expanded(
@@ -277,50 +292,60 @@ class _CourseDetailBody extends StatelessWidget {
                           calc.isFinalReady
                               ? 'Skor Akhir Mata Kuliah'
                               : 'Rata-rata Nilai Sementara',
-                          style: AppTextStyles.labelMedium,
+                          style: textTheme.labelMedium,
                         ),
                         const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          calc.provisionalAverage != null
-                              ? calc.provisionalAverage!.toStringAsFixed(1)
-                              : '-',
-                          style: AppTextStyles.headlineLarge.copyWith(
-                            color: AppColors.primaryNavy,
+                        if (calc.provisionalAverage != null)
+                          AnimatedCount(
+                            value: calc.provisionalAverage!,
+                            decimalPlaces: 1,
+                            style: textTheme.headlineLarge?.copyWith(
+                              color: colorScheme.primary,
+                            ),
+                          )
+                        else
+                          Text(
+                            '-',
+                            style: textTheme.headlineLarge?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
                           calc.isFinalReady
                               ? 'Seluruh komponen wajib dinilai (100%)'
                               : 'Bobot dinilai: ${calc.gradedWeightPercent.toStringAsFixed(0)}% dari ${calc.totalConfiguredWeightPercent.toStringAsFixed(0)}%',
-                          style: AppTextStyles.bodySmall,
+                          style: textTheme.bodySmall,
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.md,
                       vertical: AppSpacing.sm,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                      color: colorScheme.primaryContainer,
+                      borderRadius: AppRadius.circularSm,
                     ),
                     child: Column(
                       children: [
                         Text(
                           vm.resolvedGradeRule?.letter ?? '-',
-                          style: AppTextStyles.headlineMedium.copyWith(
-                            color: AppColors.primaryNavy,
+                          style: textTheme.headlineMedium?.copyWith(
+                            color: colorScheme.onPrimaryContainer,
                           ),
                         ),
                         Text(
                           vm.resolvedGradeRule != null
                               ? 'Mutu ${vm.resolvedGradeRule!.gradePoint.toStringAsFixed(2)}'
                               : 'Belum ada',
-                          style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.primaryNavy,
+                          style: AppTypography.tabular(
+                            textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onPrimaryContainer,
+                            ),
                           ),
                         ),
                       ],
@@ -340,28 +365,18 @@ class _CourseDetailBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           if (vm.schedules.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Belum ada sesi jadwal tercatat untuk mata kuliah ini.',
-                      style: AppTextStyles.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Tambah Jadwal Kuliah'),
-                      onPressed: () => showCourseScheduleDialog(context, vm),
-                    ),
-                  ],
-                ),
-              ),
+            EmptyState(
+              compact: true,
+              icon: Icons.schedule_outlined,
+              title: 'Belum ada sesi jadwal',
+              description: 'Catat hari, jam, dan ruang kuliah agar muncul di halaman Jadwal.',
+              actionLabel: 'Tambah Jadwal Kuliah',
+              actionIcon: Icons.add_rounded,
+              onAction: () => showCourseScheduleDialog(context, vm),
             )
           else
-            Card(
+            AppCard(
+              padding: EdgeInsets.zero,
               child: Column(
                 children: [
                   for (var i = 0; i < vm.schedules.length; i++) ...[
@@ -393,57 +408,51 @@ class _CourseDetailBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
 
-          Container(
+          AppCard(
+            variant: AppCardVariant.tonal,
             padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              border: Border.all(color: AppColors.border),
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Total Bobot Konfigurasi',
-                        style: AppTextStyles.labelMedium,
+                        style: textTheme.labelMedium,
                       ),
                     ),
                     Text(
                       '${calc.totalConfiguredWeightPercent.toStringAsFixed(0)}% / 100%',
-                      style: AppTextStyles.titleSmall.copyWith(
-                        color:
-                            (calc.totalConfiguredWeightPercent - 100.0).abs() <=
-                                0.001
-                            ? AppColors.secondaryTeal
-                            : AppColors.textPrimary,
-                        fontWeight: FontWeight.bold,
+                      style: AppTypography.tabular(
+                        textTheme.titleSmall?.copyWith(
+                          color: isWeightComplete
+                              ? semantic.success
+                              : colorScheme.onSurface,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.xxs),
+                const SizedBox(height: AppSpacing.xs),
                 LinearProgressIndicator(
                   value: min(calc.totalConfiguredWeightPercent / 100.0, 1.0),
-                  backgroundColor: AppColors.border,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    (calc.totalConfiguredWeightPercent - 100.0).abs() <= 0.001
-                        ? AppColors.secondaryTeal
-                        : AppColors.primaryNavy,
-                  ),
+                  color: isWeightComplete
+                      ? semantic.success
+                      : colorScheme.primary,
                 ),
-                if ((calc.totalConfiguredWeightPercent - 100.0).abs() >
-                    0.001) ...[
+                if (!isWeightComplete) ...[
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     calc.totalConfiguredWeightPercent < 100.0
                         ? 'Lengkapi komponen hingga 100% untuk mengaktifkan perhitungan nilai akhir.'
                         : 'Peringatan: Total bobot melebihi 100%.',
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: calc.totalConfiguredWeightPercent > 100.0
+                          ? semantic.danger
+                          : colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -453,29 +462,18 @@ class _CourseDetailBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
 
           if (course.assessmentComponents.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Belum ada komponen penilaian untuk mata kuliah ini.',
-                      style: AppTextStyles.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Tambah Komponen Penilaian'),
-                      onPressed: () =>
-                          showAssessmentComponentDialog(context, vm),
-                    ),
-                  ],
-                ),
-              ),
+            EmptyState(
+              compact: true,
+              icon: Icons.pie_chart_outline_rounded,
+              title: 'Belum ada komponen penilaian',
+              description: 'Tambahkan bobot Tugas, UTS, UAS, atau Praktikum untuk menghitung nilai.',
+              actionLabel: 'Tambah Komponen',
+              actionIcon: Icons.add_rounded,
+              onAction: () => showAssessmentComponentDialog(context, vm),
             )
           else
-            Card(
+            AppCard(
+              padding: EdgeInsets.zero,
               child: Column(
                 children: [
                   for (
@@ -507,11 +505,7 @@ class _CourseDetailBody extends StatelessWidget {
                           course.assessmentComponents[i].id,
                         );
                         if (ok && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Nilai berhasil dihapus.'),
-                            ),
-                          );
+                          AppSnackbar.show(context, 'Nilai berhasil dihapus.');
                         }
                       },
                     ),
@@ -529,14 +523,14 @@ class _CourseDetailBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           if (courseTasks.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  'Belum ada tugas tercatat untuk mata kuliah ini.',
-                  style: AppTextStyles.bodySmall,
-                ),
-              ),
+            EmptyState(
+              compact: true,
+              icon: Icons.assignment_outlined,
+              title: 'Belum ada tugas tercatat',
+              description: 'Catat tugas atau praktikum untuk mata kuliah ini agar tenggatnya terpantau.',
+              actionLabel: 'Tambah Tugas',
+              actionIcon: Icons.add_rounded,
+              onAction: () => context.pushNamed(AppRoutes.addTask),
             )
           else
             ...courseTasks.map(
@@ -553,6 +547,7 @@ class _CourseDetailBody extends StatelessWidget {
                 ),
               ),
             ),
+          const SizedBox(height: AppSpacing.lg),
         ],
       ),
     );

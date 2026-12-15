@@ -3,15 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_router.dart';
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_motion.dart';
+import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/app_text_styles.dart';
+import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/utils/date_formatter.dart';
-import '../../../../core/widgets/info_badge.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/motion/app_haptics.dart';
+import '../../../../core/widgets/motion/fade_slide_in.dart';
+import '../../../../core/widgets/motion/fade_through_switcher.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../view_models/schedule_view_model.dart';
 import '../widgets/schedule_card.dart';
 
-/// Halaman Jadwal Kuliah dengan pemilih hari mingguan dan daftar kartu kelas.
+/// Halaman Jadwal Kuliah dengan pemilih hari mingguan beranimasi dan daftar kartu kelas.
 class ScheduleView extends StatelessWidget {
   const ScheduleView({super.key});
 
@@ -20,6 +26,10 @@ class ScheduleView extends StatelessWidget {
     final vm = context.watch<ScheduleViewModel>();
     final schedules = vm.schedulesForSelectedDay;
     final selectedDayName = DateFormatter.fullDayName(vm.selectedDayOfWeek);
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final motion = context.motion;
 
     return Scaffold(
       appBar: AppBar(
@@ -38,61 +48,79 @@ class ScheduleView extends StatelessWidget {
           vertical: AppSpacing.xs,
         ),
         children: [
-          // Pemilih hari mingguan (Sen - Sab)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              child: Row(
-                children: ScheduleViewModel.activeDays.map((day) {
-                  final isSelected = day == vm.selectedDayOfWeek;
-                  final classCount = vm.classCountForDay(day);
-                  return Expanded(
+          // Pemilih hari mingguan (Sen - Sab) dengan transisi warna halus
+          AppCard(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: Row(
+              children: ScheduleViewModel.activeDays.map((day) {
+                final isSelected = day == vm.selectedDayOfWeek;
+                final classCount = vm.classCountForDay(day);
+                final dayLabel = DateFormatter.shortDayName(day);
+                return Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label:
+                        '${DateFormatter.fullDayName(day)}, $classCount kelas',
                     child: InkWell(
-                      onTap: () => vm.selectDay(day),
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primaryNavy
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(
-                            AppSpacing.radiusMd,
+                      onTap: () {
+                        if (!isSelected) {
+                          AppHaptics.selection();
+                          vm.selectDay(day);
+                        }
+                      },
+                      borderRadius: AppRadius.circularSm,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: AnimatedContainer(
+                          duration: motion.duration(AppMotion.short),
+                          curve: motion.curve(AppMotion.emphasized),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.sm,
                           ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              DateFormatter.shortDayName(day),
-                              style: AppTextStyles.labelMedium.copyWith(
-                                color: isSelected
-                                    ? AppColors.textOnPrimary
-                                    : AppColors.textSecondary,
+                          decoration: BoxDecoration(
+                            color: isSelected ? colorScheme.primary : null,
+                            borderRadius: AppRadius.circularSm,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                dayLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelMedium?.copyWith(
+                                  color: isSelected
+                                      ? colorScheme.onPrimary
+                                      : colorScheme.onSurfaceVariant,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.xxs),
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: classCount > 0
-                                    ? (isSelected
-                                          ? AppColors.secondarySoft
-                                          : AppColors.secondaryTeal)
-                                    : Colors.transparent,
+                              const SizedBox(height: AppSpacing.xxs),
+                              AnimatedContainer(
+                                duration: motion.duration(AppMotion.short),
+                                width: classCount > 0 ? 6 : 0,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: classCount > 0
+                                      ? (isSelected
+                                            ? colorScheme.onPrimary
+                                            : semantic.success)
+                                      : null,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
-              ),
+                  ),
+                );
+              }).toList(),
             ),
           ),
 
@@ -102,58 +130,52 @@ class ScheduleView extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(selectedDayName, style: AppTextStyles.titleLarge),
+                child: Text(selectedDayName, style: textTheme.titleLarge),
               ),
-              InfoBadge(
+              StatusBadge(
                 label:
                     '${schedules.length} kelas • ${vm.totalSksForSelectedDay} SKS',
-                tone: BadgeTone.primary,
+                tone: StatusTone.primary,
               ),
             ],
           ),
 
           const SizedBox(height: AppSpacing.sm),
 
-          if (schedules.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.event_available_outlined,
-                      size: 36,
-                      color: AppColors.secondaryTeal,
+          FadeThroughSwitcher(
+            child: KeyedSubtree(
+              key: ValueKey<int>(vm.selectedDayOfWeek),
+              child: schedules.isEmpty
+                  ? EmptyState(
+                      icon: Icons.event_available_outlined,
+                      title: 'Tidak ada kelas pada hari $selectedDayName',
+                      description: 'Manfaatkan waktu kosong ini untuk menyelesaikan tugas atau meninjau materi kuliah.',
+                    )
+                  : Column(
+                      children: schedules.indexed
+                          .map(
+                            (entry) => Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: FadeSlideIn(
+                                staggerIndex: entry.$1,
+                                child: ScheduleCard(
+                                  item: entry.$2,
+                                  onTap: () => context.pushNamed(
+                                    AppRoutes.courseDetail,
+                                    pathParameters: {
+                                      'courseId': entry.$2.courseId,
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Tidak ada kelas pada hari $selectedDayName',
-                      style: AppTextStyles.titleSmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    const Text(
-                      'Manfaatkan waktu kosong ini untuk menyelesaikan tugas atau meninjau materi kuliah.',
-                      style: AppTextStyles.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            ...schedules.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: ScheduleCard(
-                  item: item,
-                  onTap: () => context.pushNamed(
-                    AppRoutes.courseDetail,
-                    pathParameters: {'courseId': item.courseId},
-                  ),
-                ),
-              ),
             ),
+          ),
         ],
       ),
     );

@@ -17,36 +17,43 @@ RuangRencana dirancang dengan lima prinsip utama:
 ```text
 lib/main.dart (_BootstrapShell)
    │  WidgetsFlutterBinding.ensureInitialized()
+   │  LicenseRegistry.addLicense(...)                ──► Lisensi SIL OFL 1.1 Plus Jakarta Sans
+   │  SystemChrome.setEnabledSystemUIMode(edgeToEdge)
    │  AppBootstrap.initialize()  ──► Satu jalur inisialisasi tunggal (K2)
    │    1. initializeDateFormatting('id_ID')         ──► Lokalisasi tanggal via intl
-   │    2. AppDatabase.open()                        ──► PRAGMA foreign_keys = ON, Skema V2 / Migrasi V1→V2
-   │    3. BaseDataSeeder.ensureBaseData()           ──► Skala default & 7 kategori tugas bawaan (non-pribadi)
-   │    4. SqliteSettingsRepository.load()           ──► Preferensi bertipe + migrasi kunci v1
-   │    5. Sqlite*Repository.load()                  ──► Muat seluruh repositori domain ke cache memori
+   │    2. PlatformDynamicColorService.load()        ──► Warna Material You Android 12+ (opsional)
+   │    3. AppDatabase.open()                        ──► PRAGMA foreign_keys = ON, Skema V2 / Migrasi V1→V2
+   │    4. BaseDataSeeder.ensureBaseData()           ──► Skala default & 7 kategori tugas bawaan (non-pribadi)
+   │    5. SqliteSettingsRepository.load()           ──► Preferensi bertipe + migrasi kunci v1
+   │    6. Sqlite*Repository.load()                  ──► Muat seluruh repositori domain ke cache memori
    │    * Bila gagal: tampilkan layar pemulihan ramah + tombol "Coba lagi"
    ▼
 lib/app/app.dart (RuangRencanaApp)
    ├─ Mendaftarkan AppLifecycleListener (onResume → AppResumed + DayTicker.checkNow())
    ├─ Memulai DayTicker (timer tengah malam lokal → DayChanged)
-   ├─ Menyusun Provider & ChangeNotifierProvider (MultiProvider tanpa callback manual)
-   ├─ Memantau SettingsRepository.watch() untuk MediaQuery.alwaysUse24HourFormat
+   ├─ Menyusun Provider & ChangeNotifierProvider (termasuk SettingsViewModel & DynamicColorService)
+   ├─ Memantau SettingsViewModel untuk theme, darkTheme, themeMode, accent, Material You, textScale (max 2.0), reduceMotion
    └─ Merender MaterialApp.router(
         locale: Locale('id', 'ID'),
         supportedLocales: [Locale('id', 'ID')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates, // dari material_ui
-        theme: AppTheme.light,
+        theme / darkTheme: AppTheme.forAccent(...) + AppSemanticColors + AppCourseColors,
+        themeMode: settings.themeMode,
+        builder: AnnotatedRegion(edge-to-edge) + AppMotionScope + MediaQuery(textScale & 24h),
         routerConfig: _router,
       )
          │
          ▼
 lib/app/router/app_router.dart
-   ├─ StatefulShellRoute.indexedStack -> AppShellScaffold (Bottom Navigation Bar)
+   ├─ StatefulShellRoute (FadeThroughBranchContainer) -> AppShellScaffold (Bottom Navigation Bar)
    │    ├─ /beranda   -> DashboardView
    │    ├─ /jadwal    -> ScheduleView
    │    ├─ /tugas     -> TasksView
    │    ├─ /akademik  -> AcademicView
    │    └─ /profil    -> ProfileView
-   └─ Rute sekunder (rootNavigatorKey, tampil di atas bottom navigation)
+   └─ Rute sekunder (rootNavigatorKey, CustomTransitionPage shared axis horizontal / vertical slide-up)
+        ├─ /pengaturan                -> SettingsView
+        ├─ /pengaturan/tampilan       -> AppearanceSettingsView
         ├─ /kalender                  -> CalendarView
         ├─ /mata-kuliah               -> CoursesView
         ├─ /mata-kuliah/tambah        -> CourseFormView
@@ -100,6 +107,8 @@ Setiap ViewModel berlangganan hanya pada tipe event yang relevan dan membatalkan
 
 | Lapisan | Lokasi | Tanggung Jawab |
 | --- | --- | --- |
+| **Design System & Tema** | `lib/app/theme/`, `lib/core/platform/` | Token warna mentah internal (`AppColors`), 6 preset aksen (`AppAccent`) + Material You native Android 12+ (`DynamicColorService`), `ThemeExtension` (`AppSemanticColors`, `AppCourseColors` 12 warna + `CourseColor.resolve`), tipografi **Plus Jakarta Sans** (`AppTypography` + `tabularFigures`), `AppSpacing`/`AppRadius`/`AppMotion`, dan `AppTheme.build`. |
+| **Motion & Komponen Bersama** | `lib/core/widgets/`, `lib/core/widgets/motion/` | `FadeSlideIn`, `AnimatedCount`, `PressableScale`, `AnimatedCheckCircle`, `ExpandableSection`, `FadeThroughSwitcher`, `FadeThroughBranchContainer`, `AppHaptics`, `AppCard`, `StatusBadge`, `EmptyState`, `SectionHeader`, `MetricTile`, `CourseColorDot`/`CourseChip`, `ColorSwatchPicker`, `showAppBottomSheet`/`showConfirmSheet`, `AppSnackbar`, `SettingsSection`/`SettingsTile`. |
 | **Bootstrap & Lifecycle** | `lib/core/bootstrap/`, `lib/core/lifecycle/` | `AppBootstrap` (jalur inisialisasi tunggal), `DayTicker` (deteksi pergantian hari tengah malam & resume). |
 | **Event Bus & Settings** | `lib/core/events/`, `lib/core/settings/` | `AppEventBus` (sinkronisasi lintas fitur), `AppSettings` & `SettingsRepository` (preferensi bertipe di atas `app_preferences`). |
 | **Error & Logging** | `lib/core/errors/` | `AppFailure` (error domain berkode), `ErrorMapper` (pemetaan error ke pesan Bahasa Indonesia ramah), `AppLogger` (`debugPrint` terstruktur). |

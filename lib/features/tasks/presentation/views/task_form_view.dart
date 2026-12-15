@@ -2,12 +2,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/date_picker_helper.dart';
+import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/motion/app_haptics.dart';
 import '../../../courses/data/models/course_item.dart';
 import '../../../courses/data/repositories/course_repository.dart';
 import '../../data/models/assignment_item.dart';
@@ -159,57 +165,38 @@ class _TaskFormViewState extends State<TaskFormView> {
 
     if (mounted) {
       if (!saved) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tasksVm.errorMessage ?? 'Gagal menyimpan tugas.'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackbar.show(
+          context,
+          tasksVm.errorMessage ?? 'Gagal menyimpan tugas.',
+          isError: true,
         );
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.isEditMode
-                ? 'Perubahan tugas berhasil disimpan ke database.'
-                : 'Tugas baru berhasil disimpan ke database.',
-          ),
-        ),
+      AppSnackbar.show(
+        context,
+        widget.isEditMode
+            ? 'Perubahan tugas berhasil disimpan.'
+            : 'Tugas baru berhasil disimpan.',
       );
       context.pop();
     }
   }
 
   Future<void> _confirmDelete() async {
-    final confirmed = await showDialog<bool>(
+    final target = _editingItem;
+    if (target == null) return;
+
+    final confirmed = await showConfirmSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Tugas'),
-        content: Text(
-          'Apakah Anda yakin ingin menghapus "${_editingItem?.title}"?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+      title: 'Hapus Tugas',
+      message: 'Apakah Anda yakin ingin menghapus "${target.title}"?',
+      confirmLabel: 'Hapus Tugas',
     );
 
-    if (confirmed == true && mounted) {
-      await context.read<TasksViewModel>().deleteAssignment(_editingItem!.id);
+    if (confirmed && mounted) {
+      await context.read<TasksViewModel>().deleteAssignment(target.id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tugas berhasil dihapus dari database.'),
-          ),
-        );
+        AppSnackbar.show(context, 'Tugas "${target.title}" berhasil dihapus.');
         context.pop();
       }
     }
@@ -218,6 +205,9 @@ class _TaskFormViewState extends State<TaskFormView> {
   @override
   Widget build(BuildContext context) {
     final isNotFound = widget.isEditMode && _editingItem == null;
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -225,22 +215,22 @@ class _TaskFormViewState extends State<TaskFormView> {
         actions: [
           if (widget.isEditMode && _editingItem != null)
             IconButton(
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                color: AppColors.error,
-              ),
+              icon: Icon(Icons.delete_outline_rounded, color: semantic.danger),
               tooltip: 'Hapus Tugas',
               onPressed: _confirmDelete,
             ),
         ],
       ),
       body: isNotFound
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: Text(
-                  'Data tugas tidak ditemukan.',
-                  style: AppTextStyles.bodyMedium,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: EmptyState(
+                  icon: Icons.search_off_rounded,
+                  title: 'Tugas Tidak Ditemukan',
+                  description: 'Data tugas tidak tersedia atau telah dihapus.',
+                  actionLabel: 'Kembali',
+                  onAction: () => context.pop(),
                 ),
               ),
             )
@@ -254,32 +244,29 @@ class _TaskFormViewState extends State<TaskFormView> {
                       margin: const EdgeInsets.only(bottom: AppSpacing.md),
                       padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(
-                          AppSpacing.radiusMd,
-                        ),
-                        border: Border.all(
-                          color: AppColors.error.withValues(alpha: 0.3),
-                        ),
+                        color: semantic.warningContainer,
+                        borderRadius: AppRadius.circularSm,
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(
-                            Icons.warning_amber_rounded,
-                            color: AppColors.error,
+                            Icons.info_outline_rounded,
+                            color: semantic.onWarningContainer,
                           ),
-                          SizedBox(width: AppSpacing.xs),
+                          const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: Text(
-                              'Belum ada mata kuliah aktif di semester ini. Buat mata kuliah terlebih dahulu.',
-                              style: AppTextStyles.bodySmall,
+                              'Belum ada mata kuliah aktif di semester ini. Tugas tetap bisa disimpan sebagai tugas pribadi.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: semantic.onWarningContainer,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
 
-                  const Text('Judul Tugas', style: AppTextStyles.labelLarge),
+                  Text('Judul Tugas', style: textTheme.labelLarge),
                   const SizedBox(height: AppSpacing.xs),
                   TextFormField(
                     controller: _titleController,
@@ -296,10 +283,7 @@ class _TaskFormViewState extends State<TaskFormView> {
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  const Text(
-                    'Mata Kuliah (Opsional)',
-                    style: AppTextStyles.labelLarge,
-                  ),
+                  Text('Mata Kuliah (Opsional)', style: textTheme.labelLarge),
                   const SizedBox(height: AppSpacing.xs),
                   DropdownButtonFormField<String?>(
                     initialValue: _selectedCourseId,
@@ -328,87 +312,110 @@ class _TaskFormViewState extends State<TaskFormView> {
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  const Text('Tenggat Waktu', style: AppTextStyles.labelLarge),
+                  Text('Tenggat Waktu', style: textTheme.labelLarge),
                   const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Card(
-                          child: ListTile(
-                            dense: true,
-                            leading: const Icon(
-                              Icons.calendar_today_outlined,
-                              size: 20,
-                              color: AppColors.primaryNavy,
-                            ),
-                            title: const Text(
-                              'Tanggal',
-                              style: AppTextStyles.bodySmall,
-                            ),
-                            subtitle: Text(
-                              _selectedDueDate != null
-                                  ? DateFormatter.shortDate(_selectedDueDate!)
-                                  : 'Tanpa tenggat',
-                              style: AppTextStyles.labelMedium,
-                            ),
-                            onTap: _pickDueDate,
+                  Builder(
+                    builder: (context) {
+                      final dateCard = AppCard(
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(
+                            Icons.calendar_today_outlined,
+                            size: 20,
+                            color: colorScheme.primary,
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Card(
-                          child: ListTile(
-                            dense: true,
-                            leading: const Icon(
-                              Icons.access_time_rounded,
-                              size: 20,
-                              color: AppColors.primaryNavy,
+                          title: Text('Tanggal', style: textTheme.bodySmall),
+                          subtitle: Text(
+                            _selectedDueDate != null
+                                ? DateFormatter.shortDate(_selectedDueDate!)
+                                : 'Tanpa tenggat',
+                            style: AppTypography.tabular(
+                              textTheme.labelMedium?.copyWith(
+                                color: colorScheme.onSurface,
+                              ),
                             ),
-                            title: const Text(
-                              'Jam',
-                              style: AppTextStyles.bodySmall,
-                            ),
-                            subtitle: Text(
-                              _selectedDueDate != null
-                                  ? DateFormatter.timeOnly(_selectedDueDate!)
-                                  : '-',
-                              style: AppTextStyles.labelMedium,
-                            ),
-                            onTap: _pickDueTime,
                           ),
+                          onTap: _pickDueDate,
                         ),
-                      ),
-                    ],
+                      );
+                      final timeCard = AppCard(
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(
+                            Icons.access_time_rounded,
+                            size: 20,
+                            color: colorScheme.primary,
+                          ),
+                          title: Text('Jam', style: textTheme.bodySmall),
+                          subtitle: Text(
+                            _selectedDueDate != null
+                                ? DateFormatter.timeOnly(_selectedDueDate!)
+                                : '-',
+                            style: AppTypography.tabular(
+                              textTheme.labelMedium?.copyWith(
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          onTap: _pickDueTime,
+                        ),
+                      );
+                      if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.5) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            dateCard,
+                            const SizedBox(height: AppSpacing.xs),
+                            timeCard,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: dateCard),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(child: timeCard),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  const Text('Prioritas', style: AppTextStyles.labelLarge),
+                  Text('Prioritas', style: textTheme.labelLarge),
                   const SizedBox(height: AppSpacing.xs),
                   SegmentedButton<AssignmentPriority>(
+                    showSelectedIcon: false,
                     segments: AssignmentPriority.values
                         .map(
                           (p) => ButtonSegment<AssignmentPriority>(
                             value: p,
-                            label: Text(p.label),
+                            label: Text(
+                              p.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(),
                     selected: {_selectedPriority},
                     onSelectionChanged: (selected) {
+                      AppHaptics.selection();
                       setState(() => _selectedPriority = selected.first);
                     },
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  const Text(
+                  Text(
                     'Catatan / Instruksi (Opsional)',
-                    style: AppTextStyles.labelLarge,
+                    style: textTheme.labelLarge,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   TextFormField(
                     controller: _notesController,
                     maxLines: 3,
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
                       hintText: 'Tambahkan instruksi pengumpulan, format berkas, atau poin penting...',
                     ),
@@ -421,6 +428,7 @@ class _TaskFormViewState extends State<TaskFormView> {
                       widget.isEditMode ? 'Simpan Perubahan' : 'Simpan Tugas',
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
               ),
             ),

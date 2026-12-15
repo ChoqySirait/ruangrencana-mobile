@@ -1,45 +1,31 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_spacing.dart';
-import '../../app/theme/app_text_styles.dart';
+import '../../app/theme/app_theme_extensions.dart';
+import 'metric_tile.dart';
 
-/// Kartu metrik ringkas untuk angka kunci seperti IPS, IPK, atau SKS aktif.
+/// Alias transisi menuju [MetricTile] agar layar yang belum dimigrasikan pada
+/// Gelombang A tetap terkompilasi dan otomatis mendukung mode gelap.
 class MetricSummaryCard extends StatelessWidget {
   const MetricSummaryCard({
     required this.label,
     required this.value,
     this.subtitle,
-    this.accentColor = AppColors.primaryNavy,
+    this.accentColor,
     super.key,
   });
 
   final String label;
   final String value;
   final String? subtitle;
-  final Color accentColor;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: AppTextStyles.labelMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              value,
-              style: AppTextStyles.headlineMedium.copyWith(color: accentColor),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: AppSpacing.xxs),
-              Text(subtitle!, style: AppTextStyles.bodySmall),
-            ],
-          ],
-        ),
-      ),
+    return MetricTile(
+      label: label,
+      formattedValue: value,
+      subtitle: subtitle,
+      accentColor: accentColor ?? context.colorScheme.primary,
     );
   }
 }

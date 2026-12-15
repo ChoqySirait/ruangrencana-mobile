@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/app_shell_scaffold.dart';
+import '../../core/widgets/motion/page_transitions.dart';
 import '../../features/academic/grades/presentation/views/academic_view.dart';
 import '../../features/academic/scales/presentation/views/grading_scale_form_view.dart';
 import '../../features/academic/scales/presentation/views/grading_scale_list_view.dart';
@@ -15,6 +16,8 @@ import '../../features/courses/presentation/views/courses_view.dart';
 import '../../features/dashboard/presentation/views/dashboard_view.dart';
 import '../../features/profile/presentation/views/profile_view.dart';
 import '../../features/schedule/presentation/views/schedule_view.dart';
+import '../../features/settings/presentation/views/appearance_settings_view.dart';
+import '../../features/settings/presentation/views/settings_view.dart';
 import '../../features/tasks/presentation/views/task_detail_view.dart';
 import '../../features/tasks/presentation/views/task_form_view.dart';
 import '../../features/tasks/presentation/views/tasks_view.dart';
@@ -28,6 +31,10 @@ abstract final class AppRoutes {
   static const String tugas = 'tugas';
   static const String akademik = 'akademik';
   static const String profil = 'profil';
+
+  // Pengaturan
+  static const String settings = 'settings';
+  static const String appearanceSettings = 'appearance-settings';
 
   // Rute sekunder Mata Kuliah & Semester
   static const String courses = 'courses';
@@ -52,7 +59,8 @@ abstract final class AppRoutes {
 }
 
 /// Konfigurasi GoRouter untuk RuangRencana menggunakan [StatefulShellRoute]
-/// agar state setiap tab tetap terjaga saat berpindah halaman.
+/// dengan [FadeThroughBranchContainer] agar state setiap tab tetap terjaga
+/// sekaligus menampilkan transisi *fade through* singkat antar-tab.
 abstract final class AppRouter {
   static GoRouter createRouter({String initialLocation = '/beranda'}) {
     final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -61,9 +69,15 @@ abstract final class AppRouter {
       navigatorKey: rootNavigatorKey,
       initialLocation: initialLocation,
       routes: [
-        StatefulShellRoute.indexedStack(
+        StatefulShellRoute(
           builder: (context, state, navigationShell) {
             return AppShellScaffold(navigationShell: navigationShell);
+          },
+          navigatorContainerBuilder: (context, navigationShell, children) {
+            return FadeThroughBranchContainer(
+              currentIndex: navigationShell.currentIndex,
+              children: children,
+            );
           },
           branches: [
             StatefulShellBranch(
@@ -114,113 +128,170 @@ abstract final class AppRouter {
           ],
         ),
 
+        // Pengaturan
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: '/pengaturan',
+          name: AppRoutes.settings,
+          pageBuilder: (context, state) =>
+              buildSharedAxisPage(state: state, child: const SettingsView()),
+        ),
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: '/pengaturan/tampilan',
+          name: AppRoutes.appearanceSettings,
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const AppearanceSettingsView(),
+          ),
+        ),
+
         // Rute sekunder ditampilkan di atas shell (tanpa bottom navigation bar)
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/mata-kuliah',
           name: AppRoutes.courses,
-          builder: (context, state) => const CoursesView(),
+          pageBuilder: (context, state) =>
+              buildSharedAxisPage(state: state, child: const CoursesView()),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/mata-kuliah/tambah',
           name: AppRoutes.addCourse,
-          builder: (context, state) => const CourseFormView(),
+          pageBuilder: (context, state) => buildVerticalSlidePage(
+            state: state,
+            child: const CourseFormView(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/mata-kuliah/:courseId/edit',
           name: AppRoutes.editCourse,
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final courseId = state.pathParameters['courseId'] ?? '';
-            return CourseFormView(courseId: courseId);
+            return buildVerticalSlidePage(
+              state: state,
+              child: CourseFormView(courseId: courseId),
+            );
           },
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/mata-kuliah/:courseId',
           name: AppRoutes.courseDetail,
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final courseId = state.pathParameters['courseId'] ?? '';
-            return CourseDetailView(courseId: courseId);
+            return buildSharedAxisPage(
+              state: state,
+              child: CourseDetailView(courseId: courseId),
+            );
           },
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/semester',
           name: AppRoutes.semesterList,
-          builder: (context, state) => const SemesterListView(),
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const SemesterListView(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/semester/tambah',
           name: AppRoutes.addSemester,
-          builder: (context, state) => const SemesterFormView(),
+          pageBuilder: (context, state) => buildVerticalSlidePage(
+            state: state,
+            child: const SemesterFormView(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/semester/:termId/edit',
           name: AppRoutes.editSemester,
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final termId = state.pathParameters['termId'] ?? '';
-            return SemesterFormView(termId: termId);
+            return buildVerticalSlidePage(
+              state: state,
+              child: SemesterFormView(termId: termId),
+            );
           },
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/tugas/tambah',
           name: AppRoutes.addTask,
-          builder: (context, state) => const TaskFormView(),
+          pageBuilder: (context, state) =>
+              buildVerticalSlidePage(state: state, child: const TaskFormView()),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/tugas/:taskId/edit',
           name: AppRoutes.editTask,
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final taskId = state.pathParameters['taskId'] ?? '';
-            return TaskFormView(taskId: taskId);
+            return buildVerticalSlidePage(
+              state: state,
+              child: TaskFormView(taskId: taskId),
+            );
           },
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/tugas/:taskId',
           name: AppRoutes.taskDetail,
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final taskId = state.pathParameters['taskId'] ?? '';
-            return TaskDetailView(taskId: taskId);
+            return buildSharedAxisPage(
+              state: state,
+              child: TaskDetailView(taskId: taskId),
+            );
           },
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/kalender',
           name: AppRoutes.calendar,
-          builder: (context, state) => const CalendarView(),
+          pageBuilder: (context, state) =>
+              buildSharedAxisPage(state: state, child: const CalendarView()),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/simulasi-nilai',
           name: AppRoutes.gradeSimulation,
-          builder: (context, state) => const GradeSimulatorView(),
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const GradeSimulatorView(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/skala-nilai',
           name: AppRoutes.gradingScaleList,
-          builder: (context, state) => const GradingScaleListView(),
+          pageBuilder: (context, state) => buildSharedAxisPage(
+            state: state,
+            child: const GradingScaleListView(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/skala-nilai/tambah',
           name: AppRoutes.addGradingScale,
-          builder: (context, state) => const GradingScaleFormView(),
+          pageBuilder: (context, state) => buildVerticalSlidePage(
+            state: state,
+            child: const GradingScaleFormView(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: '/akademik/skala-nilai/:scaleId/edit',
           name: AppRoutes.editGradingScale,
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final scaleId = state.pathParameters['scaleId'] ?? '';
-            return GradingScaleFormView(scaleId: scaleId);
+            return buildVerticalSlidePage(
+              state: state,
+              child: GradingScaleFormView(scaleId: scaleId),
+            );
           },
         ),
       ],

@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_router.dart';
-import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/app_text_styles.dart';
+import '../../../../app/theme/app_theme_extensions.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/motion/app_haptics.dart';
+import '../../../../core/widgets/motion/fade_slide_in.dart';
+import '../../../../core/widgets/motion/fade_through_switcher.dart';
 import '../../data/models/assignment_item.dart';
 import '../view_models/tasks_view_model.dart';
 import '../widgets/assignment_card.dart';
@@ -33,6 +36,8 @@ class _TasksViewState extends State<TasksView> {
   Widget build(BuildContext context) {
     final vm = context.watch<TasksViewModel>();
     final items = vm.filteredAssignments;
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -47,7 +52,10 @@ class _TasksViewState extends State<TasksView> {
             icon: const Icon(Icons.sort_rounded),
             tooltip: 'Urutkan Tugas',
             initialValue: vm.selectedSort,
-            onSelected: (sort) => vm.setSort(sort),
+            onSelected: (sort) {
+              AppHaptics.selection();
+              vm.setSort(sort);
+            },
             itemBuilder: (context) => AssignmentSort.values.map((sort) {
               final isSelected = vm.selectedSort == sort;
               return PopupMenuItem<AssignmentSort>(
@@ -60,19 +68,19 @@ class _TasksViewState extends State<TasksView> {
                           : Icons.circle_outlined,
                       size: 18,
                       color: isSelected
-                          ? AppColors.secondaryTeal
-                          : AppColors.textSecondary,
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     Text(
                       sort.label,
-                      style: AppTextStyles.bodyMedium.copyWith(
+                      style: textTheme.bodyMedium?.copyWith(
                         fontWeight: isSelected
                             ? FontWeight.w600
                             : FontWeight.normal,
                         color: isSelected
-                            ? AppColors.secondaryTeal
-                            : AppColors.textPrimary,
+                            ? colorScheme.primary
+                            : colorScheme.onSurface,
                       ),
                     ),
                   ],
@@ -99,44 +107,31 @@ class _TasksViewState extends State<TasksView> {
             ),
             child: TextField(
               controller: _searchController,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Cari tugas, catatan, atau mata kuliah...',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear_rounded, size: 18),
+                        tooltip: 'Hapus pencarian',
                         onPressed: () {
                           _searchController.clear();
                           vm.clearSearch();
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
-                ),
-                filled: true,
-                fillColor: AppColors.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  borderSide: BorderSide(
-                    color: AppColors.border.withValues(alpha: 0.5),
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  borderSide: BorderSide(
-                    color: AppColors.border.withValues(alpha: 0.5),
-                  ),
-                ),
               ),
-              onChanged: (query) => vm.setSearchQuery(query),
+              onChanged: (query) {
+                setState(() {});
+                vm.setSearchQuery(query);
+              },
             ),
           ),
 
           // Filter chip horizontal
           SizedBox(
-            height: 48,
+            height: 52,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(
@@ -148,83 +143,89 @@ class _TasksViewState extends State<TasksView> {
                 final filter = AssignmentFilter.values[index];
                 final isSelected = vm.selectedFilter == filter;
                 final count = vm.countForFilter(filter);
-                return ChoiceChip(
-                  selected: isSelected,
-                  showCheckmark: false,
-                  label: Text('${filter.label} ($count)'),
-                  labelStyle: AppTextStyles.labelMedium.copyWith(
-                    color: isSelected
-                        ? AppColors.textOnPrimary
-                        : AppColors.textPrimary,
+                return Center(
+                  child: ChoiceChip(
+                    selected: isSelected,
+                    showCheckmark: false,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: Text('${filter.label} ($count)'),
+                    onSelected: (_) {
+                      if (!isSelected) {
+                        AppHaptics.selection();
+                        vm.setFilter(filter);
+                      }
+                    },
                   ),
-                  selectedColor: AppColors.primaryNavy,
-                  backgroundColor: AppColors.surface,
-                  onSelected: (_) => vm.setFilter(filter),
                 );
               },
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.xxs),
 
-          // Daftar Tugas
+          // Daftar Tugas dengan transisi fade-through antar filter
           Expanded(
-            child: items.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            vm.searchQuery.isNotEmpty
-                                ? Icons.search_off_rounded
-                                : Icons.task_alt_rounded,
-                            size: 44,
-                            color: AppColors.secondaryTeal,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            vm.searchQuery.isNotEmpty
-                                ? 'Tugas Tidak Ditemukan'
-                                : 'Belum Ada Tugas (${vm.selectedFilter.label})',
-                            style: AppTextStyles.titleSmall,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            vm.searchQuery.isNotEmpty
-                                ? 'Tidak ada tugas yang cocok dengan "${vm.searchQuery}". Coba kata kunci lain.'
-                                : 'Tekan tombol Tambah Tugas untuk mencatat tenggat kuliah baru.',
-                            style: AppTextStyles.bodySmall,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.pageHorizontal,
-                      AppSpacing.xs,
-                      AppSpacing.pageHorizontal,
-                      AppSpacing.xxl * 2,
-                    ),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final task = items[index];
-                      return AssignmentCard(
-                        item: task,
-                        referenceTime: vm.clock.now(),
-                        onToggleComplete: () => vm.toggleCompleted(task.id),
-                        onTap: () => context.pushNamed(
-                          AppRoutes.taskDetail,
-                          pathParameters: {'taskId': task.id},
+            child: FadeThroughSwitcher(
+              alignment: Alignment.topCenter,
+              child: items.isEmpty
+                  ? Center(
+                      key: ValueKey('empty-${vm.selectedFilter.name}'),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: EmptyState(
+                          icon: vm.searchQuery.isNotEmpty
+                              ? Icons.search_off_rounded
+                              : Icons.task_alt_rounded,
+                          title: vm.searchQuery.isNotEmpty
+                              ? 'Tugas Tidak Ditemukan'
+                              : 'Belum Ada Tugas (${vm.selectedFilter.label})',
+                          description: vm.searchQuery.isNotEmpty
+                              ? 'Tidak ada tugas yang cocok dengan "${vm.searchQuery}". Coba kata kunci lain.'
+                              : 'Tekan tombol Tambah Tugas untuk mencatat tenggat kuliah baru.',
+                          actionLabel: vm.searchQuery.isNotEmpty
+                              ? 'Hapus Pencarian'
+                              : 'Tambah Tugas',
+                          actionIcon: vm.searchQuery.isNotEmpty
+                              ? Icons.clear_rounded
+                              : Icons.add_rounded,
+                          onAction: vm.searchQuery.isNotEmpty
+                              ? () {
+                                  _searchController.clear();
+                                  vm.clearSearch();
+                                  setState(() {});
+                                }
+                              : () => context.pushNamed(AppRoutes.addTask),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    )
+                  : ListView.separated(
+                      key: ValueKey('list-${vm.selectedFilter.name}'),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.pageHorizontal,
+                        AppSpacing.xs,
+                        AppSpacing.pageHorizontal,
+                        AppSpacing.xxl * 2,
+                      ),
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
+                      itemBuilder: (context, index) {
+                        final task = items[index];
+                        return FadeSlideIn(
+                          staggerIndex: index,
+                          child: AssignmentCard(
+                            item: task,
+                            heroTag: 'task-title-${task.id}',
+                            referenceTime: vm.clock.now(),
+                            onToggleComplete: () => vm.toggleCompleted(task.id),
+                            onTap: () => context.pushNamed(
+                              AppRoutes.taskDetail,
+                              pathParameters: {'taskId': task.id},
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),

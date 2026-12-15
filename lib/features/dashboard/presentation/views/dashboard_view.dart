@@ -3,14 +3,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_router.dart';
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/app_text_styles.dart';
+import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/date_formatter.dart';
-import '../../../../core/widgets/info_badge.dart';
-import '../../../../core/widgets/metric_summary_card.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/metric_tile.dart';
+import '../../../../core/widgets/motion/fade_slide_in.dart';
 import '../../../../core/widgets/section_header.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../../../schedule/presentation/widgets/schedule_card.dart';
 import '../../../tasks/presentation/view_models/tasks_view_model.dart';
 import '../../../tasks/presentation/widgets/assignment_card.dart';
@@ -26,6 +29,9 @@ class DashboardView extends StatelessWidget {
     final dashboardVm = context.watch<DashboardViewModel>();
     final tasksVm = context.read<TasksViewModel>();
     final summary = dashboardVm.summary;
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       body: SafeArea(
@@ -36,81 +42,89 @@ class DashboardView extends StatelessWidget {
           ),
           children: [
             // Header sapaan & semester aktif
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${dashboardVm.greetingPrefix}, ${summary.greetingName}',
-                        style: AppTextStyles.headlineMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      const Text(
-                        AppConstants.tagline,
-                        style: AppTextStyles.bodySmall,
-                      ),
-                    ],
+            FadeSlideIn(
+              staggerIndex: 0,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${dashboardVm.greetingPrefix}, ${summary.greetingName}',
+                          style: textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(AppConstants.tagline, style: textTheme.bodySmall),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                IconButton.filledTonal(
-                  onPressed: () => context.goNamed(AppRoutes.profil),
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.primarySoft,
-                    foregroundColor: AppColors.primaryNavy,
+                  const SizedBox(width: AppSpacing.xs),
+                  IconButton.filledTonal(
+                    onPressed: () => context.goNamed(AppRoutes.profil),
+                    style: IconButton.styleFrom(
+                      backgroundColor: colorScheme.primaryContainer,
+                      foregroundColor: colorScheme.onPrimaryContainer,
+                    ),
+                    icon: const Icon(Icons.person_outline_rounded),
+                    tooltip: 'Buka Profil',
                   ),
-                  icon: const Icon(Icons.person_outline_rounded),
-                  tooltip: 'Buka Profil',
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                InfoBadge(
-                  label: summary.activeSemesterLabel,
-                  tone: BadgeTone.primary,
-                  icon: Icons.school_outlined,
-                ),
-                if (summary.urgentAssignmentCount > 0)
-                  InfoBadge(
-                    label: '${summary.urgentAssignmentCount} tugas mendesak',
-                    tone: BadgeTone.warning,
-                    icon: Icons.warning_amber_rounded,
+            FadeSlideIn(
+              staggerIndex: 1,
+              child: Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  StatusBadge(
+                    label: summary.activeSemesterLabel,
+                    tone: StatusTone.primary,
+                    icon: Icons.school_outlined,
                   ),
-              ],
+                  if (summary.urgentAssignmentCount > 0)
+                    StatusBadge(
+                      label: '${summary.urgentAssignmentCount} tugas mendesak',
+                      tone: StatusTone.warning,
+                      icon: Icons.warning_amber_rounded,
+                    ),
+                ],
+              ),
             ),
 
             const SizedBox(height: AppSpacing.md),
 
             // Ringkasan IPS, IPK, dan SKS aktif
-            _ResponsiveWrapGrid(
-              spacing: AppSpacing.sm,
-              children: [
-                MetricSummaryCard(
-                  label: 'IPS Sementara',
-                  value: summary.provisionalIps.toStringAsFixed(2),
-                  subtitle: 'Semester aktif',
-                  accentColor: AppColors.primaryNavy,
-                ),
-                MetricSummaryCard(
-                  label: 'IPK Kumulatif',
-                  value: summary.cumulativeIpk.toStringAsFixed(2),
-                  subtitle: 'Semester selesai',
-                  accentColor: AppColors.secondaryTeal,
-                ),
-                MetricSummaryCard(
-                  label: 'SKS Aktif',
-                  value: '${summary.activeSks}',
-                  subtitle: '${summary.activeCourseCount} mata kuliah',
-                  accentColor: AppColors.textPrimary,
-                ),
-              ],
+            FadeSlideIn(
+              staggerIndex: 2,
+              child: _ResponsiveWrapGrid(
+                spacing: AppSpacing.sm,
+                children: [
+                  MetricTile(
+                    label: 'IPS Sementara',
+                    numericValue: summary.provisionalIps,
+                    decimalPlaces: 2,
+                    subtitle: 'Semester aktif',
+                    accentColor: colorScheme.primary,
+                  ),
+                  MetricTile(
+                    label: 'IPK Kumulatif',
+                    numericValue: summary.cumulativeIpk,
+                    decimalPlaces: 2,
+                    subtitle: 'Semester selesai',
+                    accentColor: semantic.success,
+                  ),
+                  MetricTile(
+                    label: 'SKS Aktif',
+                    numericValue: summary.activeSks,
+                    subtitle: '${summary.activeCourseCount} mata kuliah',
+                    accentColor: colorScheme.onSurface,
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: AppSpacing.lg),
@@ -118,25 +132,28 @@ class DashboardView extends StatelessWidget {
             // Aksi cepat
             const SectionHeader(title: 'Aksi Cepat'),
             const SizedBox(height: AppSpacing.xs),
-            _ResponsiveWrapGrid(
-              spacing: AppSpacing.xs,
-              children: [
-                _QuickActionButton(
-                  icon: Icons.add_task_rounded,
-                  label: 'Tambah Tugas',
-                  onTap: () => context.pushNamed(AppRoutes.addTask),
-                ),
-                _QuickActionButton(
-                  icon: Icons.calculate_outlined,
-                  label: 'Simulasi Nilai',
-                  onTap: () => context.pushNamed(AppRoutes.gradeSimulation),
-                ),
-                _QuickActionButton(
-                  icon: Icons.calendar_month_outlined,
-                  label: 'Lihat Jadwal',
-                  onTap: () => context.goNamed(AppRoutes.jadwal),
-                ),
-              ],
+            FadeSlideIn(
+              staggerIndex: 3,
+              child: _ResponsiveWrapGrid(
+                spacing: AppSpacing.xs,
+                children: [
+                  _QuickActionButton(
+                    icon: Icons.add_task_rounded,
+                    label: 'Tambah Tugas',
+                    onTap: () => context.pushNamed(AppRoutes.addTask),
+                  ),
+                  _QuickActionButton(
+                    icon: Icons.calculate_outlined,
+                    label: 'Simulasi Nilai',
+                    onTap: () => context.pushNamed(AppRoutes.gradeSimulation),
+                  ),
+                  _QuickActionButton(
+                    icon: Icons.calendar_month_outlined,
+                    label: 'Lihat Jadwal',
+                    onTap: () => context.goNamed(AppRoutes.jadwal),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: AppSpacing.lg),
@@ -150,24 +167,26 @@ class DashboardView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             if (summary.todaySchedules.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: Text(
-                    'Tidak ada jadwal kuliah untuk hari ini.',
-                    style: AppTextStyles.bodyMedium,
-                  ),
-                ),
+              EmptyState(
+                compact: true,
+                icon: Icons.event_available_outlined,
+                title: 'Tidak ada kelas hari ini',
+                description: 'Gunakan waktu luang untuk meninjau materi atau mencicil tugas.',
+                actionLabel: 'Buka Jadwal',
+                onAction: () => context.goNamed(AppRoutes.jadwal),
               )
             else
-              ...summary.todaySchedules.map(
-                (schedule) => Padding(
+              ...summary.todaySchedules.indexed.map(
+                (entry) => Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: ScheduleCard(
-                    item: schedule,
-                    onTap: () => context.pushNamed(
-                      AppRoutes.courseDetail,
-                      pathParameters: {'courseId': schedule.courseId},
+                  child: FadeSlideIn(
+                    staggerIndex: entry.$1 + 4,
+                    child: ScheduleCard(
+                      item: entry.$2,
+                      onTap: () => context.pushNamed(
+                        AppRoutes.courseDetail,
+                        pathParameters: {'courseId': entry.$2.courseId},
+                      ),
                     ),
                   ),
                 ),
@@ -183,26 +202,30 @@ class DashboardView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             if (summary.upcomingAssignments.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: Text(
-                    'Semua tugas sudah selesai. Kerja bagus!',
-                    style: AppTextStyles.bodyMedium,
-                  ),
-                ),
+              EmptyState(
+                compact: true,
+                icon: Icons.task_alt_rounded,
+                title: 'Semua tugas sudah selesai',
+                description: 'Kerja bagus! Tambahkan tugas baru kapan saja saat ada tenggat berikutnya.',
+                actionLabel: 'Tambah Tugas',
+                actionIcon: Icons.add_rounded,
+                onAction: () => context.pushNamed(AppRoutes.addTask),
               )
             else
-              ...summary.upcomingAssignments.map(
-                (task) => Padding(
+              ...summary.upcomingAssignments.indexed.map(
+                (entry) => Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: AssignmentCard(
-                    item: task,
-                    referenceTime: dashboardVm.clock.now(),
-                    onToggleComplete: () => tasksVm.toggleCompleted(task.id),
-                    onTap: () => context.pushNamed(
-                      AppRoutes.taskDetail,
-                      pathParameters: {'taskId': task.id},
+                  child: FadeSlideIn(
+                    staggerIndex: entry.$1 + 5,
+                    child: AssignmentCard(
+                      item: entry.$2,
+                      referenceTime: dashboardVm.clock.now(),
+                      onToggleComplete: () =>
+                          tasksVm.toggleCompleted(entry.$2.id),
+                      onTap: () => context.pushNamed(
+                        AppRoutes.taskDetail,
+                        pathParameters: {'taskId': entry.$2.id},
+                      ),
                     ),
                   ),
                 ),
@@ -271,37 +294,35 @@ class _QuickActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: AppSpacing.sm,
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
+
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.sm,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: colorScheme.primaryContainer,
+              borderRadius: AppRadius.circularSm,
+            ),
+            child: Icon(icon, size: 20, color: colorScheme.onPrimaryContainer),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                ),
-                child: Icon(icon, size: 20, color: AppColors.primaryNavy),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall?.copyWith(color: colorScheme.onSurface),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -1,12 +1,14 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:ruangrencana/app/theme/app_colors.dart';
+import 'package:ruangrencana/app/theme/app_radius.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
+import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
 import 'package:ruangrencana/core/utils/clock.dart';
 import 'package:ruangrencana/core/utils/date_formatter.dart';
 import 'package:ruangrencana/core/utils/date_picker_helper.dart';
+import 'package:ruangrencana/core/widgets/app_snackbar.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/terms/data/models/academic_term_item.dart';
 import 'package:ruangrencana/features/academic/terms/presentation/view_models/semester_view_model.dart';
@@ -118,11 +120,10 @@ class _SemesterFormViewState extends State<SemesterFormView> {
     if (_startDate != null &&
         _endDate != null &&
         _startDate!.isAfter(_endDate!)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tanggal mulai harus lebih awal dari tanggal selesai.'),
-          backgroundColor: AppColors.error,
-        ),
+      AppSnackbar.show(
+        context,
+        'Tanggal mulai harus lebih awal dari tanggal selesai.',
+        isError: true,
       );
       return;
     }
@@ -146,10 +147,8 @@ class _SemesterFormViewState extends State<SemesterFormView> {
       }
 
       if (mounted && success) {
+        AppSnackbar.show(context, 'Semester berhasil diperbarui.');
         context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Semester berhasil diperbarui.')),
-        );
       }
     } else {
       final newId = await vm.createSemester(
@@ -163,10 +162,8 @@ class _SemesterFormViewState extends State<SemesterFormView> {
       );
 
       if (mounted && newId != null) {
+        AppSnackbar.show(context, 'Semester baru berhasil dibuat.');
         context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Semester baru berhasil dibuat.')),
-        );
       }
     }
   }
@@ -174,6 +171,9 @@ class _SemesterFormViewState extends State<SemesterFormView> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<SemesterViewModel>();
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -192,14 +192,13 @@ class _SemesterFormViewState extends State<SemesterFormView> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 margin: const EdgeInsets.only(bottom: AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: AppColors.errorSoft,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.border),
+                  color: semantic.dangerContainer,
+                  borderRadius: AppRadius.circularSm,
                 ),
                 child: Text(
                   vm.errorMessage!,
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.error,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: semantic.onDangerContainer,
                   ),
                 ),
               ),
@@ -207,6 +206,7 @@ class _SemesterFormViewState extends State<SemesterFormView> {
 
             TextFormField(
               controller: _yearController,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Tahun Akademik',
                 hintText: 'Contoh: 2025/2026',
@@ -223,6 +223,7 @@ class _SemesterFormViewState extends State<SemesterFormView> {
 
             TextFormField(
               controller: _nameController,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nama Semester',
                 hintText: 'Contoh: Semester 4 (Genap)',
@@ -240,6 +241,7 @@ class _SemesterFormViewState extends State<SemesterFormView> {
             TextFormField(
               controller: _numberController,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: 'Nomor Semester',
                 hintText: 'Contoh: 4',
@@ -261,6 +263,7 @@ class _SemesterFormViewState extends State<SemesterFormView> {
             // Pilihan Skala Penilaian Kampus
             DropdownButtonFormField<int>(
               initialValue: _gradingScaleId,
+              isExpanded: true,
               decoration: const InputDecoration(
                 labelText: 'Skala Penilaian Kampus',
                 hintText: 'Pilih aturan konversi nilai',
@@ -273,7 +276,10 @@ class _SemesterFormViewState extends State<SemesterFormView> {
                   .map(
                     (s) => DropdownMenuItem<int>(
                       value: s.id,
-                      child: Text('${s.name}${s.isDefault ? ' (Bawaan)' : ''}'),
+                      child: Text(
+                        '${s.name}${s.isDefault ? ' (Bawaan)' : ''}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   )
                   .toList(),
@@ -285,61 +291,83 @@ class _SemesterFormViewState extends State<SemesterFormView> {
             ),
             const SizedBox(height: AppSpacing.md),
 
-            // Rentang Tanggal
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _pickDate(isStart: true),
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Tanggal Mulai',
-                        prefixIcon: Icon(Icons.calendar_today_outlined),
-                      ),
-                      child: Text(
-                        _startDate != null
-                            ? DateFormatter.shortDate(_startDate!)
-                            : 'Pilih tanggal',
-                        style: AppTextStyles.bodyMedium.copyWith(
+            // Rentang Tanggal (adaptif pada skala teks besar)
+            Builder(
+              builder: (context) {
+                final startPicker = InkWell(
+                  onTap: () => _pickDate(isStart: true),
+                  borderRadius: AppRadius.circularSm,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Tanggal Mulai',
+                      prefixIcon: Icon(Icons.calendar_today_outlined),
+                    ),
+                    child: Text(
+                      _startDate != null
+                          ? DateFormatter.shortDate(_startDate!)
+                          : 'Pilih tanggal',
+                      style: AppTypography.tabular(
+                        textTheme.bodyMedium?.copyWith(
                           color: _startDate != null
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
+                              ? colorScheme.onSurface
+                              : colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _pickDate(isStart: false),
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Tanggal Selesai',
-                        prefixIcon: Icon(Icons.event_outlined),
-                      ),
-                      child: Text(
-                        _endDate != null
-                            ? DateFormatter.shortDate(_endDate!)
-                            : 'Pilih tanggal',
-                        style: AppTextStyles.bodyMedium.copyWith(
+                );
+                final endPicker = InkWell(
+                  onTap: () => _pickDate(isStart: false),
+                  borderRadius: AppRadius.circularSm,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Tanggal Selesai',
+                      prefixIcon: Icon(Icons.event_outlined),
+                    ),
+                    child: Text(
+                      _endDate != null
+                          ? DateFormatter.shortDate(_endDate!)
+                          : 'Pilih tanggal',
+                      style: AppTypography.tabular(
+                        textTheme.bodyMedium?.copyWith(
                           color: _endDate != null
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
+                              ? colorScheme.onSurface
+                              : colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                );
+                if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.5) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      startPicker,
+                      const SizedBox(height: AppSpacing.sm),
+                      endPicker,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: startPicker),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: endPicker),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: AppSpacing.md),
 
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Jadikan Semester Aktif'),
-              subtitle: const Text(
+              title: Text(
+                'Jadikan Semester Aktif',
+                style: textTheme.titleSmall,
+              ),
+              subtitle: Text(
                 'Mengaktifkan semester ini akan secara otomatis menonaktifkan semester aktif sebelumnya.',
+                style: textTheme.bodySmall,
               ),
               value: _makeActive,
               onChanged: (_existingTerm?.isActive == true)
@@ -358,6 +386,7 @@ class _SemesterFormViewState extends State<SemesterFormView> {
                     )
                   : Text(isEditing ? 'Simpan Perubahan' : 'Buat Semester'),
             ),
+            const SizedBox(height: AppSpacing.lg),
           ],
         ),
       ),

@@ -1,5 +1,7 @@
+import 'app_radius.dart';
+
 /// Sistem jarak berbasis kelipatan 8 poin (8-point spacing system)
-/// serta token radius sudut untuk menjaga konsistensi tata letak.
+/// untuk menjaga konsistensi ritme tata letak di seluruh layar.
 abstract final class AppSpacing {
   static const double xxs = 4;
   static const double xs = 8;
@@ -13,9 +15,11 @@ abstract final class AppSpacing {
   static const double pageHorizontal = md;
   static const double pageVertical = md;
 
-  // Radius sudut moderat
-  static const double radiusSm = 8;
-  static const double radiusMd = 12;
-  static const double radiusLg = 16;
-  static const double radiusPill = 999;
+  // Alias radius menuju AppRadius untuk kompatibilitas
+  static const double radiusSm = AppRadius.xs;
+  static const double radiusMd = AppRadius.sm;
+  static const double radiusLg = AppRadius.md;
+  static const double radiusXl = AppRadius.lg;
+  static const double radiusSheet = AppRadius.xl;
+  static const double radiusPill = AppRadius.pill;
 }

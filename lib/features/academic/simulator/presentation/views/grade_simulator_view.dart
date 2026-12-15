@@ -1,10 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:ruangrencana/app/theme/app_colors.dart';
+import 'package:ruangrencana/app/theme/app_radius.dart';
 import 'package:ruangrencana/app/theme/app_spacing.dart';
 import 'package:ruangrencana/app/theme/app_text_styles.dart';
-import 'package:ruangrencana/core/widgets/info_badge.dart';
-import 'package:ruangrencana/core/widgets/metric_summary_card.dart';
+import 'package:ruangrencana/app/theme/app_theme_extensions.dart';
+import 'package:ruangrencana/core/widgets/app_card.dart';
+import 'package:ruangrencana/core/widgets/course_color_widgets.dart';
+import 'package:ruangrencana/core/widgets/empty_state.dart';
+import 'package:ruangrencana/core/widgets/metric_tile.dart';
+import 'package:ruangrencana/core/widgets/motion/app_haptics.dart';
+import 'package:ruangrencana/core/widgets/motion/fade_slide_in.dart';
+import 'package:ruangrencana/core/widgets/status_badge.dart';
 import 'package:ruangrencana/features/academic/grades/data/repositories/academic_repository.dart';
 import 'package:ruangrencana/features/academic/simulator/presentation/view_models/grade_simulator_view_model.dart';
 
@@ -49,6 +55,9 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
     final vm = context.watch<GradeSimulatorViewModel>();
     final overview = vm.overview;
     final rec = vm.targetRecommendation;
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -56,6 +65,7 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
         actions: [
           TextButton.icon(
             onPressed: () {
+              AppHaptics.selection();
               _targetIpsController.clear();
               _targetIpkController.clear();
               vm.resetSimulation();
@@ -72,106 +82,134 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
         ),
         children: [
           // Banner Penegasan Isolasi Bisnis
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceSubtle,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              border: Border.all(
-                color: AppColors.secondaryTeal.withValues(alpha: 0.35),
+          FadeSlideIn(
+            staggerIndex: 0,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: semantic.infoContainer,
+                borderRadius: AppRadius.circularMd,
               ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.shield_outlined,
-                  size: 20,
-                  color: AppColors.secondaryTeal,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Eksperimen Terisolasi Penuh',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          color: AppColors.secondaryTeal,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        'Seluruh perubahan nilai pada simulator disimpan di memori dan tidak akan menimpa catatan nilai asli pada database SQLite Anda.',
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.shield_outlined,
+                    size: 20,
+                    color: semantic.onInfoContainer,
                   ),
-                ),
-              ],
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Eksperimen Terisolasi Penuh',
+                          style: textTheme.labelLarge?.copyWith(
+                            color: semantic.onInfoContainer,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Seluruh perubahan nilai pada simulator disimpan di memori dan tidak akan menimpa catatan nilai asli pada database SQLite Anda.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: semantic.onInfoContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Ringkasan Proyeksi & Delta
-          Row(
-            children: [
-              Expanded(
-                child: MetricSummaryCard(
+          // Ringkasan Proyeksi & Delta beranimasi (adaptif skala teks besar)
+          FadeSlideIn(
+            staggerIndex: 1,
+            child: Builder(
+              builder: (context) {
+                final ipsCard = MetricTile(
                   label: 'Proyeksi IPS',
-                  value: vm.simulatedIps.toStringAsFixed(2),
+                  numericValue: vm.simulatedIps,
+                  decimalPlaces: 2,
                   subtitle:
-                      'Asli: ${overview.provisionalIps.toStringAsFixed(2)} (Δ ${GradeSimulatorViewModel.formatDelta(vm.ipsDelta)})',
-                  accentColor: AppColors.primaryNavy,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: MetricSummaryCard(
+                      'Asli ${overview.provisionalIps.toStringAsFixed(2)}',
+                  deltaLabel:
+                      'Δ ${GradeSimulatorViewModel.formatDelta(vm.ipsDelta)}',
+                  deltaTone: vm.ipsDelta > 0.001
+                      ? StatusTone.success
+                      : (vm.ipsDelta < -0.001
+                            ? StatusTone.danger
+                            : StatusTone.neutral),
+                  accentColor: colorScheme.primary,
+                );
+                final ipkCard = MetricTile(
                   label: 'Proyeksi IPK',
-                  value: vm.simulatedIpk.toStringAsFixed(2),
-                  subtitle:
-                      'Asli: ${overview.cumulativeIpk.toStringAsFixed(2)} (Δ ${GradeSimulatorViewModel.formatDelta(vm.ipkDelta)})',
-                  accentColor: AppColors.secondaryTeal,
-                ),
-              ),
-            ],
+                  numericValue: vm.simulatedIpk,
+                  decimalPlaces: 2,
+                  subtitle: 'Asli ${overview.cumulativeIpk.toStringAsFixed(2)}',
+                  deltaLabel:
+                      'Δ ${GradeSimulatorViewModel.formatDelta(vm.ipkDelta)}',
+                  deltaTone: vm.ipkDelta > 0.001
+                      ? StatusTone.success
+                      : (vm.ipkDelta < -0.001
+                            ? StatusTone.danger
+                            : StatusTone.neutral),
+                  accentColor: semantic.success,
+                );
+                if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.5) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ipsCard,
+                      const SizedBox(height: AppSpacing.sm),
+                      ipkCard,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: ipsCard),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: ipkCard),
+                  ],
+                );
+              },
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
 
           // Alat Bantu Perhitungan Target IPK / IPS
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+          FadeSlideIn(
+            staggerIndex: 2,
+            child: AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.track_changes_outlined,
-                        color: AppColors.primaryNavy,
+                        color: colorScheme.primary,
                         size: 20,
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
                           'Kalkulator Target Prestasi',
-                          style: AppTextStyles.titleSmall.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: textTheme.titleSmall,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  const Text(
+                  Text(
                     'Masukkan target IPS atau IPK yang ingin Anda raih untuk melihat rekomendasi rata-rata nilai yang dibutuhkan.',
-                    style: AppTextStyles.bodySmall,
+                    style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Row(
@@ -182,6 +220,7 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
+                          textInputAction: TextInputAction.done,
                           decoration: const InputDecoration(
                             labelText: 'Target IPS',
                             hintText: 'Misal: 3.75',
@@ -206,6 +245,7 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
+                          textInputAction: TextInputAction.done,
                           decoration: const InputDecoration(
                             labelText: 'Target IPK',
                             hintText: 'Misal: 3.80',
@@ -232,16 +272,9 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                       padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: rec.isAchievable
-                            ? AppColors.secondaryTeal.withValues(alpha: 0.1)
-                            : AppColors.errorSoft,
-                        borderRadius: BorderRadius.circular(
-                          AppSpacing.radiusSm,
-                        ),
-                        border: Border.all(
-                          color: rec.isAchievable
-                              ? AppColors.secondaryTeal.withValues(alpha: 0.4)
-                              : AppColors.error.withValues(alpha: 0.4),
-                        ),
+                            ? semantic.successContainer
+                            : semantic.dangerContainer,
+                        borderRadius: AppRadius.circularSm,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,22 +283,22 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                             children: [
                               Icon(
                                 rec.isAchievable
-                                    ? Icons.check_circle_outline
+                                    ? Icons.check_circle_outline_rounded
                                     : Icons.warning_amber_rounded,
                                 color: rec.isAchievable
-                                    ? AppColors.secondaryTeal
-                                    : AppColors.error,
+                                    ? semantic.onSuccessContainer
+                                    : semantic.onDangerContainer,
                                 size: 18,
                               ),
                               const SizedBox(width: AppSpacing.xs),
                               Expanded(
                                 child: Text(
                                   rec.statusMessage,
-                                  style: AppTextStyles.bodySmall.copyWith(
+                                  style: textTheme.bodySmall?.copyWith(
                                     fontWeight: FontWeight.w500,
                                     color: rec.isAchievable
-                                        ? AppColors.textPrimary
-                                        : AppColors.error,
+                                        ? semantic.onSuccessContainer
+                                        : semantic.onDangerContainer,
                                   ),
                                 ),
                               ),
@@ -277,7 +310,10 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton.icon(
-                                onPressed: vm.applyTargetRecommendation,
+                                onPressed: () {
+                                  AppHaptics.light();
+                                  vm.applyTargetRecommendation();
+                                },
                                 icon: const Icon(
                                   Icons.auto_fix_high_outlined,
                                   size: 16,
@@ -297,10 +333,7 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
           const SizedBox(height: AppSpacing.md),
 
           // Pilihan Cepat Skenario
-          const Text(
-            'Uji Cepat Skenario Global',
-            style: AppTextStyles.labelLarge,
-          ),
+          Text('Uji Cepat Skenario Global', style: textTheme.labelLarge),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.xs,
@@ -309,72 +342,83 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
               ActionChip(
                 avatar: const Icon(Icons.star_rounded, size: 16),
                 label: const Text('Semua A (85)'),
-                onPressed: () => vm.setAllScores(85.0),
+                onPressed: () {
+                  AppHaptics.selection();
+                  vm.setAllScores(85.0);
+                },
               ),
               ActionChip(
-                avatar: const Icon(Icons.trending_up, size: 16),
+                avatar: const Icon(Icons.trending_up_rounded, size: 16),
                 label: const Text('Semua B+ (75)'),
-                onPressed: () => vm.setAllScores(75.0),
+                onPressed: () {
+                  AppHaptics.selection();
+                  vm.setAllScores(75.0);
+                },
               ),
               ActionChip(
-                avatar: const Icon(Icons.check, size: 16),
+                avatar: const Icon(Icons.check_rounded, size: 16),
                 label: const Text('Semua B (70)'),
-                onPressed: () => vm.setAllScores(70.0),
+                onPressed: () {
+                  AppHaptics.selection();
+                  vm.setAllScores(70.0);
+                },
               ),
               ActionChip(
-                avatar: const Icon(Icons.undo, size: 16),
+                avatar: const Icon(Icons.undo_rounded, size: 16),
                 label: const Text('Nilai Asli'),
-                onPressed: vm.resetSimulation,
+                onPressed: () {
+                  AppHaptics.selection();
+                  vm.resetSimulation();
+                },
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
 
-          const Text(
-            'Target Skor per Mata Kuliah',
-            style: AppTextStyles.titleMedium,
-          ),
+          Text('Target Skor per Mata Kuliah', style: textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xs),
 
           if (overview.courseGrades.isEmpty) ...[
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                child: Text(
-                  'Tidak ada mata kuliah aktif di semester ini.',
-                  style: AppTextStyles.bodyMedium,
-                ),
-              ),
+            const EmptyState(
+              icon: Icons.calculate_outlined,
+              title: 'Tidak ada mata kuliah aktif',
+              description: 'Tambahkan mata kuliah di semester aktif untuk menjalankan simulasi nilai.',
             ),
           ] else ...[
-            ...overview.courseGrades.map((item) {
+            ...overview.courseGrades.indexed.map((entry) {
+              final item = entry.$2;
               final score = vm.scoreForCourse(item.course.id);
               final rule = vm.simulatedRuleForCourse(item.course.id);
               final actualScore = item.calculation.provisionalAverage;
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
+                child: FadeSlideIn(
+                  staggerIndex: entry.$1 + 3,
+                  child: AppCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
+                            CourseColorDot(
+                              courseCode: item.course.code,
+                              colorValue: item.course.colorValue,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
                             Expanded(
                               child: Text(
                                 item.course.name,
-                                style: AppTextStyles.titleSmall,
+                                style: textTheme.titleSmall,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: AppSpacing.xs),
-                            InfoBadge(
+                            StatusBadge(
                               label:
                                   '${rule?.letter ?? '-'} (${rule?.gradePoint.toStringAsFixed(2) ?? '0.00'})',
-                              tone: BadgeTone.primary,
+                              tone: StatusTone.primary,
                             ),
                           ],
                         ),
@@ -384,7 +428,9 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                             Expanded(
                               child: Text(
                                 '${item.course.sks} SKS (${item.course.code}) • Skor: ${score.toStringAsFixed(1)}',
-                                style: AppTextStyles.bodySmall,
+                                style: AppTypography.tabular(
+                                  textTheme.bodySmall,
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -392,8 +438,8 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                               const SizedBox(width: AppSpacing.xs),
                               Text(
                                 'Asli: ${actualScore.toStringAsFixed(1)}',
-                                style: AppTextStyles.bodySmall.copyWith(
-                                  color: AppColors.textSecondary,
+                                style: AppTypography.tabular(
+                                  textTheme.bodySmall,
                                 ),
                               ),
                             ],
@@ -404,31 +450,28 @@ class _GradeSimulatorBodyState extends State<_GradeSimulatorBody> {
                           min: 0,
                           max: 100,
                           divisions: 100,
-                          activeColor: AppColors.secondaryTeal,
+                          activeColor: colorScheme.primary,
                           label: score.toStringAsFixed(0),
                           onChanged: (value) =>
                               vm.updateHypotheticalScore(item.course.id, value),
                         ),
                         // Pintasan huruf mutu langsung
                         Wrap(
-                          spacing: 4,
+                          spacing: AppSpacing.xxs,
+                          runSpacing: AppSpacing.xxs,
                           children: overview.gradingScale.map((scaleRule) {
                             final isCurrent = rule?.letter == scaleRule.letter;
                             return ChoiceChip(
-                              label: Text(
-                                scaleRule.letter,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: isCurrent
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
+                              showCheckmark: false,
+                              label: Text(scaleRule.letter),
                               selected: isCurrent,
-                              onSelected: (_) => vm.updateHypotheticalScore(
-                                item.course.id,
-                                scaleRule.minScore,
-                              ),
+                              onSelected: (_) {
+                                AppHaptics.selection();
+                                vm.updateHypotheticalScore(
+                                  item.course.id,
+                                  scaleRule.minScore,
+                                );
+                              },
                             );
                           }).toList(),
                         ),

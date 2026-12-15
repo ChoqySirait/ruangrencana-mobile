@@ -3,13 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_router.dart';
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_course_colors.dart';
+import '../../../../app/theme/app_motion.dart';
+import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../../app/theme/app_theme_extensions.dart';
 import '../../../../core/events/app_event_bus.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/utils/date_formatter.dart';
-import '../../../../core/widgets/info_badge.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/motion/app_haptics.dart';
+import '../../../../core/widgets/motion/fade_through_switcher.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../../../schedule/data/repositories/schedule_repository.dart';
 import '../../../tasks/data/models/assignment_item.dart';
 import '../../../tasks/data/repositories/task_repository.dart';
@@ -40,13 +47,18 @@ class _CalendarViewContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CalendarViewModel>();
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kalender Akademik'),
         actions: [
           TextButton.icon(
-            onPressed: () => vm.goToToday(),
+            onPressed: () {
+              AppHaptics.selection();
+              vm.goToToday();
+            },
             icon: const Icon(Icons.today_rounded, size: 18),
             label: const Text('Hari Ini'),
           ),
@@ -61,51 +73,65 @@ class _CalendarViewContent extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Kontrol Bulan & Tahun
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.chevron_left_rounded),
-                          tooltip: 'Bulan Sebelumnya',
-                          onPressed: () => vm.previousMonth(),
-                        ),
-                        Text(
+            AppCard(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.chevron_left_rounded),
+                        tooltip: 'Bulan Sebelumnya',
+                        onPressed: () {
+                          AppHaptics.selection();
+                          vm.previousMonth();
+                        },
+                      ),
+                      Expanded(
+                        child: Text(
                           vm.focusedMonthName,
-                          style: AppTextStyles.titleMedium,
+                          style: textTheme.titleMedium,
+                          textAlign: TextAlign.center,
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.chevron_right_rounded),
-                          tooltip: 'Bulan Berikutnya',
-                          onPressed: () => vm.nextMonth(),
-                        ),
-                      ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.chevron_right_rounded),
+                        tooltip: 'Bulan Berikutnya',
+                        onPressed: () {
+                          AppHaptics.selection();
+                          vm.nextMonth();
+                        },
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 1),
+                  const SizedBox(height: AppSpacing.xs),
+
+                  // Baris Nama Hari (Senin - Minggu)
+                  _buildWeekdayHeader(context),
+                  const SizedBox(height: AppSpacing.xs),
+
+                  // Grid Hari dalam Bulan dengan transisi fade-through antar bulan
+                  FadeThroughSwitcher(
+                    child: KeyedSubtree(
+                      key: ValueKey(
+                        '${vm.focusedMonth.year}-${vm.focusedMonth.month}',
+                      ),
+                      child: _buildCalendarGrid(context, vm),
                     ),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.xs),
+                  ),
 
-                    // Baris Nama Hari (Senin - Minggu)
-                    _buildWeekdayHeader(),
-                    const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Divider(height: 1),
+                  const SizedBox(height: AppSpacing.xs),
 
-                    // Grid Hari dalam Bulan
-                    _buildCalendarGrid(context, vm),
-
-                    const SizedBox(height: AppSpacing.xs),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.xs),
-
-                    // Legenda Indikator
-                    _buildLegend(),
-                  ],
-                ),
+                  // Legenda Indikator
+                  _buildLegend(context),
+                ],
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -113,42 +139,38 @@ class _CalendarViewContent extends StatelessWidget {
             // Header Aktivitas Hari Terpilih
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.event_note_rounded,
                   size: 20,
-                  color: AppColors.primaryNavy,
+                  color: colorScheme.primary,
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
                     'Aktivitas: ${DateFormatter.fullDate(vm.selectedDate)}',
-                    style: AppTextStyles.titleSmall,
+                    style: textTheme.titleSmall,
                   ),
                 ),
-                if (vm.totalEventsOnSelectedDate > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondaryTeal.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${vm.totalEventsOnSelectedDate} Kegiatan',
-                      style: AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.secondaryTeal,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                if (vm.totalEventsOnSelectedDate > 0) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  StatusBadge(
+                    label: '${vm.totalEventsOnSelectedDate} Kegiatan',
+                    tone: StatusTone.success,
                   ),
+                ],
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
 
             // Daftar Kegiatan pada Hari Terpilih
-            _buildSelectedDateActivities(context, vm),
+            FadeThroughSwitcher(
+              child: KeyedSubtree(
+                key: ValueKey(
+                  '${vm.selectedDate.year}-${vm.selectedDate.month}-${vm.selectedDate.day}',
+                ),
+                child: _buildSelectedDateActivities(context, vm),
+              ),
+            ),
 
             const SizedBox(height: AppSpacing.xxl),
           ],
@@ -157,43 +179,38 @@ class _CalendarViewContent extends StatelessWidget {
     );
   }
 
-  Widget _buildWeekdayHeader() {
+  Widget _buildWeekdayHeader(BuildContext context) {
     const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    final textTheme = context.textTheme;
     return Row(
       children: days.map((day) {
         return Expanded(
-          child: Center(
-            child: Text(
-              day,
-              style: AppTextStyles.labelSmall.copyWith(
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+          child: Center(child: Text(day, style: textTheme.labelSmall)),
         );
       }).toList(),
     );
   }
 
   Widget _buildCalendarGrid(BuildContext context, CalendarViewModel vm) {
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final motion = context.motion;
+
     final firstDayOfMonth = vm.focusedMonth;
     final totalDaysInMonth = DateTime(
       firstDayOfMonth.year,
       firstDayOfMonth.month + 1,
       0,
     ).day;
-    final startWeekday = firstDayOfMonth.weekday; // 1 = Senin ... 7 = Minggu
+    final startWeekday = firstDayOfMonth.weekday;
 
-    // Hari dari bulan sebelumnya untuk padding awal
     final prevMonthLastDay = DateTime(
       firstDayOfMonth.year,
       firstDayOfMonth.month,
       0,
     ).day;
     final leadDays = startWeekday - 1;
-
-    // Total sel: kelipatan 7
     final totalCells = ((leadDays + totalDaysInMonth + 6) ~/ 7) * 7;
 
     final now = vm.clock.now();
@@ -212,7 +229,7 @@ class _CalendarViewContent extends StatelessWidget {
       for (var day = 0; day < 7; day++) {
         final index = week * 7 + day;
         DateTime cellDate;
-        bool isCurrentMonth = true;
+        var isCurrentMonth = true;
 
         if (index < leadDays) {
           final dayNum = prevMonthLastDay - leadDays + index + 1;
@@ -254,20 +271,25 @@ class _CalendarViewContent extends StatelessWidget {
         weekCells.add(
           Expanded(
             child: InkWell(
-              onTap: () => vm.selectDate(cellDate),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
+              onTap: () {
+                AppHaptics.selection();
+                vm.selectDate(cellDate);
+              },
+              borderRadius: AppRadius.circularXs,
+              child: AnimatedContainer(
+                duration: motion.duration(AppMotion.short),
+                curve: motion.curve(AppMotion.emphasized),
                 margin: const EdgeInsets.symmetric(vertical: 2, horizontal: 1),
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? AppColors.primaryNavy
+                      ? colorScheme.primary
                       : isToday
-                      ? AppColors.secondaryTeal.withValues(alpha: 0.1)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
+                      ? semantic.successContainer.withValues(alpha: 0.7)
+                      : null,
+                  borderRadius: AppRadius.circularXs,
                   border: isToday && !isSelected
-                      ? Border.all(color: AppColors.secondaryTeal, width: 1.5)
+                      ? Border.all(color: semantic.success, width: 1.5)
                       : null,
                 ),
                 child: Column(
@@ -275,18 +297,22 @@ class _CalendarViewContent extends StatelessWidget {
                   children: [
                     Text(
                       '${cellDate.day}',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        fontWeight: isSelected || isToday
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                        color: isSelected
-                            ? Colors.white
-                            : isCurrentMonth
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary.withValues(alpha: 0.4),
+                      style: AppTypography.tabular(
+                        textTheme.bodySmall?.copyWith(
+                          fontWeight: isSelected || isToday
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: isSelected
+                              ? colorScheme.onPrimary
+                              : isCurrentMonth
+                              ? colorScheme.onSurface
+                              : colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.45,
+                                ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     SizedBox(
                       height: 6,
                       child: Row(
@@ -300,8 +326,8 @@ class _CalendarViewContent extends StatelessWidget {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: isSelected
-                                    ? Colors.white
-                                    : AppColors.secondaryTeal,
+                                    ? colorScheme.onPrimary
+                                    : semantic.success,
                               ),
                             ),
                           if (hasAssignments)
@@ -309,9 +335,13 @@ class _CalendarViewContent extends StatelessWidget {
                               width: 5,
                               height: 5,
                               margin: const EdgeInsets.symmetric(horizontal: 1),
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: AppColors.warning,
+                                color: isSelected
+                                    ? colorScheme.onPrimary.withValues(
+                                        alpha: 0.8,
+                                      )
+                                    : semantic.warning,
                               ),
                             ),
                         ],
@@ -336,7 +366,10 @@ class _CalendarViewContent extends StatelessWidget {
     return Column(children: rows);
   }
 
-  Widget _buildLegend() {
+  Widget _buildLegend(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -349,13 +382,13 @@ class _CalendarViewContent extends StatelessWidget {
             Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.secondaryTeal,
+                color: semantic.success,
               ),
             ),
             const SizedBox(width: 4),
-            const Text('Jadwal Kuliah', style: AppTextStyles.bodySmall),
+            Text('Jadwal Kuliah', style: textTheme.bodySmall),
           ],
         ),
         Row(
@@ -364,13 +397,13 @@ class _CalendarViewContent extends StatelessWidget {
             Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.warning,
+                color: semantic.warning,
               ),
             ),
             const SizedBox(width: 4),
-            const Text('Tenggat Tugas', style: AppTextStyles.bodySmall),
+            Text('Tenggat Tugas', style: textTheme.bodySmall),
           ],
         ),
       ],
@@ -383,34 +416,15 @@ class _CalendarViewContent extends StatelessWidget {
   ) {
     final schedules = vm.selectedDateSchedules;
     final assignments = vm.selectedDateAssignments;
+    final colorScheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     if (schedules.isEmpty && assignments.isEmpty) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(AppSpacing.lg),
-          child: Center(
-            child: Column(
-              children: [
-                Icon(
-                  Icons.event_available_rounded,
-                  size: 40,
-                  color: AppColors.secondaryTeal,
-                ),
-                SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Tidak Ada Agenda Kuliah',
-                  style: AppTextStyles.titleSmall,
-                ),
-                SizedBox(height: AppSpacing.xxs),
-                Text(
-                  'Tidak ada jadwal kelas mingguan maupun tenggat tugas pada tanggal ini.',
-                  style: AppTextStyles.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
+      return const EmptyState(
+        icon: Icons.event_available_rounded,
+        title: 'Tidak Ada Agenda Kuliah',
+        description: 'Tidak ada jadwal kelas mingguan maupun tenggat tugas pada tanggal ini.',
       );
     }
 
@@ -421,40 +435,48 @@ class _CalendarViewContent extends StatelessWidget {
         if (schedules.isNotEmpty) ...[
           Text(
             'Jadwal Kuliah (${schedules.length})',
-            style: AppTextStyles.labelLarge.copyWith(
-              color: AppColors.secondaryTeal,
-            ),
+            style: textTheme.labelLarge?.copyWith(color: semantic.success),
           ),
           const SizedBox(height: AppSpacing.xs),
           ...schedules.map((schedule) {
-            return Card(
-              margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child: ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.secondaryTeal.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.school_outlined,
-                    color: AppColors.secondaryTeal,
-                    size: 20,
-                  ),
-                ),
-                title: Text(
-                  '${schedule.courseCode} — ${schedule.courseName}',
-                  style: AppTextStyles.labelLarge,
-                ),
-                subtitle: Text(
-                  '${schedule.timeRange} • ${schedule.room} • ${schedule.sks} SKS',
-                  style: AppTextStyles.bodySmall,
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
+            final courseColor = CourseColor.resolve(
+              context,
+              code: schedule.courseCode,
+            );
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: AppCard(
+                padding: EdgeInsets.zero,
                 onTap: () => context.pushNamed(
                   AppRoutes.courseDetail,
                   pathParameters: {'courseId': schedule.courseId},
+                ),
+                child: ListTile(
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: courseColor.container,
+                      borderRadius: AppRadius.circularXs,
+                    ),
+                    child: Icon(
+                      Icons.school_outlined,
+                      color: courseColor.onContainer,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    '${schedule.courseCode} — ${schedule.courseName}',
+                    style: textTheme.labelLarge,
+                  ),
+                  subtitle: Text(
+                    '${schedule.timeRange} • ${schedule.room} • ${schedule.sks} SKS',
+                    style: AppTypography.tabular(textTheme.bodySmall),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             );
@@ -466,58 +488,61 @@ class _CalendarViewContent extends StatelessWidget {
         if (assignments.isNotEmpty) ...[
           Text(
             'Tenggat Tugas (${assignments.length})',
-            style: AppTextStyles.labelLarge.copyWith(
-              color: AppColors.primaryNavy,
-            ),
+            style: textTheme.labelLarge?.copyWith(color: colorScheme.primary),
           ),
           const SizedBox(height: AppSpacing.xs),
           ...assignments.map((assignment) {
             final now = vm.clock.now();
             final status = assignment.statusAt(now);
             final statusTone = switch (status) {
-              AssignmentStatus.upcoming => BadgeTone.primary,
-              AssignmentStatus.overdue => BadgeTone.error,
-              AssignmentStatus.completed => BadgeTone.secondary,
+              AssignmentStatus.upcoming => StatusTone.primary,
+              AssignmentStatus.overdue => StatusTone.danger,
+              AssignmentStatus.completed => StatusTone.success,
             };
 
-            return Card(
-              margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child: ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.warningSoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    assignment.isCompleted
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.assignment_outlined,
-                    color: assignment.isCompleted
-                        ? AppColors.secondaryTeal
-                        : AppColors.warning,
-                    size: 20,
-                  ),
-                ),
-                title: Text(
-                  assignment.title,
-                  style: AppTextStyles.labelLarge.copyWith(
-                    decoration: assignment.isCompleted
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
-                subtitle: Text(
-                  assignment.dueDate != null
-                      ? '${assignment.displayContext} • Pk ${DateFormatter.timeOnly(assignment.dueDate!)}'
-                      : assignment.displayContext,
-                  style: AppTextStyles.bodySmall,
-                ),
-                trailing: InfoBadge(label: status.label, tone: statusTone),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: AppCard(
+                padding: EdgeInsets.zero,
                 onTap: () => context.pushNamed(
                   AppRoutes.taskDetail,
                   pathParameters: {'taskId': assignment.id},
+                ),
+                child: ListTile(
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: assignment.isCompleted
+                          ? semantic.successContainer
+                          : semantic.warningContainer,
+                      borderRadius: AppRadius.circularXs,
+                    ),
+                    child: Icon(
+                      assignment.isCompleted
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.assignment_outlined,
+                      color: assignment.isCompleted
+                          ? semantic.onSuccessContainer
+                          : semantic.onWarningContainer,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    assignment.title,
+                    style: textTheme.labelLarge?.copyWith(
+                      decoration: assignment.isCompleted
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                  ),
+                  subtitle: Text(
+                    assignment.dueDate != null
+                        ? '${assignment.displayContext} • ${DateFormatter.timeOnly(assignment.dueDate!)}'
+                        : assignment.displayContext,
+                    style: AppTypography.tabular(textTheme.bodySmall),
+                  ),
+                  trailing: StatusBadge(label: status.label, tone: statusTone),
                 ),
               ),
             );
